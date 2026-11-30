@@ -126,11 +126,15 @@ function extractFormToken(text: string, abbreviations: PharmacyAbbreviationDef[]
   rest: string;
 } {
   const tokens = text.split(/\s+/).filter(Boolean);
-  for (let index = 0; index < tokens.length; index += 1) {
-    const resolved = resolveFormUnit(tokens[index], abbreviations);
-    if (!resolved) continue;
-    const rest = [...tokens.slice(0, index), ...tokens.slice(index + 1)].join(' ').trim();
-    return { form: resolved.meaning, formUnit: resolved.unit, rest };
+  // Préférer les formes multi-mots (ex. « Inf. Inj », « Cés Efferv. ») avant les tokens seuls.
+  for (let size = 3; size >= 1; size -= 1) {
+    for (let index = 0; index <= tokens.length - size; index += 1) {
+      const chunk = tokens.slice(index, index + size).join(' ');
+      const resolved = resolveFormUnit(chunk, abbreviations);
+      if (!resolved) continue;
+      const rest = [...tokens.slice(0, index), ...tokens.slice(index + size)].join(' ').trim();
+      return { form: resolved.meaning, formUnit: resolved.unit, rest };
+    }
   }
   return { form: '', formUnit: '', rest: text };
 }

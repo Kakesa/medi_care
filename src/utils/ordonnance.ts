@@ -87,10 +87,27 @@ export function splitMedicationFields(medication: string, quantity = ""): Pick<O
     strength = strengthMatch[1].replace(/\s+/g, " ");
     rest = `${rest.slice(0, strengthMatch.index)} ${rest.slice(strengthMatch.index + strengthMatch[0].length)}`.replace(/\s+/g, " ").trim();
   }
-  const formTokens = ["cés", "ces", "amps", "amp", "cps", "comp", "fl", "inj", "gel", "cr", "pomm", "gtt", "sach", "suppo", "cé", "ce", "cp"];
+  const formPhrases = [
+    "cés efferv.", "ces efferv.", "cés efferv", "ces.efferv",
+    "inf. inj", "inf.inj", "inf inj",
+    "inf. buv", "inf.buv", "inf buv",
+  ];
+  const formTokens = [
+    "cés", "ces", "amps", "amp", "cps", "comp", "fl", "inj", "gel", "cr", "pomm",
+    "gtt", "gtte", "sach", "suppo", "cé", "ce", "cp", "spray", "sirop",
+  ];
   let formAbbrev = "";
+  const lowerRest = rest.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const phrase of formPhrases) {
+    const needle = phrase.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const at = lowerRest.lastIndexOf(needle);
+    if (at < 0) continue;
+    formAbbrev = rest.slice(at, at + phrase.length).trim();
+    rest = `${rest.slice(0, at)} ${rest.slice(at + phrase.length)}`.replace(/\s+/g, " ").trim();
+    break;
+  }
   const tokens = rest.split(/\s+/).filter(Boolean);
-  if (tokens.length > 1) {
+  if (!formAbbrev && tokens.length > 1) {
     const last = tokens[tokens.length - 1];
     if (formTokens.includes(last.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
       formAbbrev = last;

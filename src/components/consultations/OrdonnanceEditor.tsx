@@ -76,8 +76,8 @@ function ensureStructured(line: OrdonnanceLine): OrdonnanceLine {
 }
 
 function formLabel(item: PharmacyAbbreviationItem) {
-  const preferred = item.variants.find((variant) => /[éèêàâùûô]/i.test(variant)) || item.variants[0] || item.code;
-  return preferred;
+  // Afficher uniquement l’abréviation courte (ex. Amp), pas « Amp — Ampoule ».
+  return item.variants[0] || item.code;
 }
 
 export default function OrdonnanceEditor({ lines, recommendations, sheet, onLines, onRecommendations, readOnly }: Props) {
@@ -175,7 +175,7 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
   }, [abbreviations, abbrevQuery]);
 
   const quickHelp = useMemo(() => {
-    const preferred = ["ce", "ces", "amp", "amps", "fl", "inj", "cr", "pomm", "per_j", "h", "j", "dt"];
+    const preferred = ["ce", "ces", "ces_efferv", "amp", "amps", "fl", "inj", "inf_inj", "inf_buv", "spray", "sirop", "gtte", "gtt", "cr", "pomm", "per_j", "h", "j", "dt"];
     const byCode = new Map(abbreviations.map((item) => [item.code, item]));
     return preferred.map((code) => byCode.get(code)).filter(Boolean) as PharmacyAbbreviationItem[];
   }, [abbreviations]);
@@ -280,14 +280,14 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
                       });
                     }}
                   >
-                    <SelectTrigger className="h-9 w-36 shrink-0 border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus:ring-0 rounded-none">
+                    <SelectTrigger className="h-9 w-40 shrink-0 border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus:ring-0 rounded-none">
                       <SelectValue placeholder="Abréviation" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE_FORM}>Abréviation…</SelectItem>
                       {formAbbrevs.map((item) => (
                         <SelectItem key={item.code} value={item.code}>
-                          {formLabel(item)} — {item.meaning}
+                          {formLabel(item)}
                         </SelectItem>
                       ))}
                     </SelectContent>

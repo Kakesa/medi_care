@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BookOpen, ChevronDown, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { blankLine, downloadOrdonnance, printOrdonnance, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  blankLine,
+  composeMedication,
+  downloadOrdonnance,
+  printOrdonnance,
+  splitMedicationFields,
+  type OrdonnanceLine,
+  type OrdonnanceSheet,
+} from "@/utils/ordonnance";
 import {
   prescriptionService,
   type PharmacyAbbreviationItem,
@@ -10,7 +19,8 @@ import {
 } from "@/services/prescriptionService";
 import { cn } from "@/lib/utils";
 
-const field = "h-9 min-w-0 flex-1 border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus-visible:ring-0 rounded-none";
+const field = "h-9 min-w-0 border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus-visible:ring-0 rounded-none";
+const NONE_FORM = "__none__";
 
 type Props = {
   lines: OrdonnanceLine[];
@@ -43,6 +53,33 @@ function applyParseToLine(line: OrdonnanceLine, parsed: PrescriptionParsePreview
   };
 }
 
+function ensureStructured(line: OrdonnanceLine): OrdonnanceLine {
+  if (line.productName?.trim() || line.formAbbrev?.trim() || line.strength?.trim()) {
+    return {
+      ...line,
+      productName: line.productName || "",
+      formAbbrev: line.formAbbrev || "",
+      strength: line.strength || "",
+      medication: composeMedication(line),
+    };
+  }
+  if (!line.medication.trim()) {
+    return { ...blankLine(), ...line, productName: "", formAbbrev: "", strength: "" };
+  }
+  const split = splitMedicationFields(line.medication, line.quantity);
+  return {
+    ...line,
+    ...split,
+    medication: composeMedication({ ...split, medication: line.medication }),
+    form: line.form || split.formAbbrev,
+  };
+}
+
+function formLabel(item: PharmacyAbbreviationItem) {
+  const preferred = item.variants.find((variant) => /[éèêàâùûô]/i.test(variant)) || item.variants[0] || item.code;
+  return preferred;
+}
+
 export default function OrdonnanceEditor({ lines, recommendations, sheet, onLines, onRecommendations, readOnly }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [abbrevQuery, setAbbrevQuery] = useState("");
@@ -63,7 +100,8 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
     if (readOnly) return;
     const timers: Array<ReturnType<typeof setTimeout>> = [];
     lines.forEach((line, index) => {
-      if (!line.medication.trim() && !line.dosage.trim()) {
+      const medication = composeMedication(line);
+      if (!medication.trim() && !line.dosage.trim()) {
         timers.push(setTimeout(() => {
           setPreviews((current) => ({ ...current, [index]: null }));
         }, 0));
@@ -71,7 +109,7 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
       }
       const timer = setTimeout(() => {
         void prescriptionService.parseLine({
-          medication: line.medication,
+          medication,
           dosage: line.dosage,
           duration: line.duration,
           instructions: line.instructions,
@@ -80,10 +118,9 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
           setPreviews((current) => ({ ...current, [index]: result.parsed }));
           const parsed = result.parsed;
           if (!parsed) return;
-          const next = applyParseToLine(line, parsed);
+          const next = applyParseToLine({ ...line, medication }, parsed);
           if (
             next.form !== line.form
-            || next.quantity !== line.quantity
             || next.duration !== line.duration
             || next.instructions !== line.instructions
           ) {
@@ -96,15 +133,35 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
       timers.push(timer);
     });
     return () => { timers.forEach((timer) => clearTimeout(timer)); };
-    // Intentionally depend on medication/dosage text only to avoid loops when we patch form/qty.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines.map((line) => `${line.medication}|${line.dosage}`).join("||"), readOnly]);
+  }, [lines.map((line) => `${composeMedication(line)}|${line.dosage}|${line.quantity}`).join("||"), readOnly]);
 
-  const update = (index: number, patch: Partial<OrdonnanceLine>) => {
-    onLines(lines.map((line, current) => (current === index ? { ...line, ...patch } : line)));
+  const updateStructured = (
+    index: number,
+    patch: Partial<Pick<OrdonnanceLine, "productName" | "formAbbrev" | "strength" | "quantity" | "dosage" | "form">>,
+  ) => {
+    onLines(lines.map((line, current) => {
+      if (current !== index) return line;
+      const next = { ...ensureStructured(line), ...patch };
+      const formItem = abbreviations.find((item) => item.code === next.formAbbrev || formLabel(item) === next.formAbbrev);
+      if (patch.formAbbrev !== undefined) {
+        next.form = formItem?.unit || formItem?.meaning || next.formAbbrev;
+      }
+      next.medication = composeMedication(next);
+      return next;
+    }));
   };
 
-  const documentSheet = (): OrdonnanceSheet => ({ ...sheet, lines, recommendations });
+  const documentSheet = (): OrdonnanceSheet => ({
+    ...sheet,
+    lines: lines.map((line) => ({ ...line, medication: composeMedication(line) })),
+    recommendations,
+  });
+
+  const formAbbrevs = useMemo(
+    () => abbreviations.filter((item) => item.kind === "form" && item.active !== false),
+    [abbreviations],
+  );
 
   const visibleAbbrevs = useMemo(() => {
     const needle = abbrevQuery.trim().toLowerCase();
@@ -118,7 +175,7 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
   }, [abbreviations, abbrevQuery]);
 
   const quickHelp = useMemo(() => {
-    const preferred = ["ce", "ces", "amp", "amps", "fl", "inj", "cr", "pomm", "per_j", "h", "j", "dr"];
+    const preferred = ["ce", "ces", "amp", "amps", "fl", "inj", "cr", "pomm", "per_j", "h", "j", "dt"];
     const byCode = new Map(abbreviations.map((item) => [item.code, item]));
     return preferred.map((code) => byCode.get(code)).filter(Boolean) as PharmacyAbbreviationItem[];
   }, [abbreviations]);
@@ -185,44 +242,100 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
             </table>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Exemples : <code className="rounded bg-muted px-1">Tanzol Cés 400mg DR 2</code> · <code className="rounded bg-muted px-1">1cé /j après 72h</code>
+            Exemple : <code className="rounded bg-muted px-1">R/ Tanzol · Cés · 400 mg · DT 4 · S/ 1cé /j après 72h</code>
           </p>
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         {lines.map((line, index) => {
+          const row = ensureStructured(line);
           const preview = previews[index];
+          const selectedForm = formAbbrevs.find((item) => item.code === row.formAbbrev || formLabel(item) === row.formAbbrev);
           return (
             <div key={index} className="space-y-1">
-              <div className="flex flex-nowrap items-end gap-2">
+              <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
                 <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">R/</span>
                 <Input
-                  value={line.medication}
+                  value={row.productName}
                   disabled={readOnly}
-                  placeholder="Tanzol Cés 400mg DR 2"
-                  aria-label="Médicament"
-                  className={field}
-                  onChange={(event) => update(index, { medication: event.target.value })}
+                  placeholder="Tanzol"
+                  aria-label="Nom du médicament"
+                  className={cn(field, "w-[8.5rem] sm:w-[10rem]")}
+                  onChange={(event) => updateStructured(index, { productName: event.target.value })}
+                />
+                <Select
+                  value={selectedForm?.code || (row.formAbbrev ? row.formAbbrev : NONE_FORM)}
+                  disabled={readOnly}
+                  onValueChange={(value) => {
+                    if (value === NONE_FORM) {
+                      updateStructured(index, { formAbbrev: "", form: "" });
+                      return;
+                    }
+                    const item = formAbbrevs.find((entry) => entry.code === value);
+                    updateStructured(index, {
+                      formAbbrev: item ? formLabel(item) : value,
+                      form: item?.unit || item?.meaning || value,
+                    });
+                  }}
+                >
+                  <SelectTrigger className="h-9 w-[8.5rem] border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus:ring-0 rounded-none">
+                    <SelectValue placeholder="Abréviation" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_FORM}>Abréviation…</SelectItem>
+                    {formAbbrevs.map((item) => (
+                      <SelectItem key={item.code} value={item.code}>
+                        {formLabel(item)} — {item.meaning}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  value={row.strength}
+                  disabled={readOnly}
+                  placeholder="400 mg"
+                  aria-label="Dosage"
+                  className={cn(field, "w-[5.5rem]")}
+                  onChange={(event) => updateStructured(index, { strength: event.target.value })}
+                />
+                <span className="shrink-0 pb-1 font-serif text-sm font-bold leading-none">DT</span>
+                <Input
+                  value={row.quantity}
+                  disabled={readOnly}
+                  placeholder="4"
+                  inputMode="numeric"
+                  aria-label="Quantité à délivrer"
+                  className={cn(field, "w-12 text-center")}
+                  onChange={(event) => updateStructured(index, { quantity: event.target.value.replace(/[^\d.,]/g, "") })}
                 />
                 <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">S/</span>
                 <Input
-                  value={line.dosage}
+                  value={row.dosage}
                   disabled={readOnly}
                   placeholder="1cé /j après 72h"
                   aria-label="Posologie"
-                  className={field}
-                  onChange={(event) => update(index, { dosage: event.target.value })}
+                  className={cn(field, "min-w-[10rem] flex-1")}
+                  onChange={(event) => updateStructured(index, { dosage: event.target.value })}
                 />
-                <span className="shrink-0 pb-1 font-serif text-lg leading-none">/j</span>
                 {!readOnly && lines.length > 1 && (
-                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => onLines(lines.filter((_, current) => current !== index))} aria-label="Retirer le médicament">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    onClick={() => onLines(lines.filter((_, current) => current !== index))}
+                    aria-label="Retirer le médicament"
+                  >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 )}
               </div>
-              {preview && (line.medication.trim() || line.dosage.trim()) && (
-                <div className="pl-6 space-y-0.5">
+              <p className="pl-6 text-[11px] text-muted-foreground">
+                Aperçu R/ : <span className="font-medium text-foreground">{composeMedication(row) || "—"}</span>
+              </p>
+              {preview && (composeMedication(row) || row.dosage.trim()) && (
+                <div className="space-y-0.5 pl-6">
                   <p className="text-[11px] text-muted-foreground">{previewLabel(preview) || "Analyse en cours…"}</p>
                   {preview.alerts.map((alert) => (
                     <p key={alert.code} className="flex items-start gap-1 text-[11px] text-amber-800 dark:text-amber-200">

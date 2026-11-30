@@ -113,7 +113,7 @@ function extractDosageFromText(text: string): { dosage: ParsedDosage | null; res
 }
 
 function extractMarkedQuantity(text: string): { quantity: number | null; rest: string } {
-  const match = text.match(/\b(?:dr|qte|qté|qty)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\b/i);
+  const match = text.match(/\b(?:dt|dr|qte|qté|qty)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\b/i);
   if (!match || match.index == null) return { quantity: null, rest: text };
   const quantity = Number(String(match[1]).replace(',', '.'));
   const rest = `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`.replace(/\s+/g, ' ').trim();
@@ -181,7 +181,7 @@ function extractDurationDays(text: string): { days: number | null; rest: string 
 
 function cleanupName(value: string) {
   return value
-    .replace(/\b(?:dr|qte|qté|qty)\b/gi, ' ')
+    .replace(/\b(?:dt|dr|qte|qté|qty)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -257,9 +257,9 @@ export function parsePrescriptionLine(
   if (quantityMarked != null && quantityFromPosology != null && quantityMarked !== quantityFromPosology) {
     alerts.push({
       code: 'quantity_ambiguous',
-      message: `Anomalie : la quantité marquée (DR ${quantityMarked}) ne correspond pas à la posologie × durée (${quantityFromPosology}). Quantité proposée : ${quantityFromPosology}. Confirmation pharmacien requise.`,
+      message: `Anomalie : la quantité marquée (DT ${quantityMarked}) ne correspond pas à la posologie × durée (${quantityFromPosology}). Quantité proposée : ${quantityFromPosology}. Confirmation pharmacien requise.`,
     });
-    // On retient la quantité calculée (posologie × durée), jamais un choix silencieux du DR.
+    // On retient la quantité calculée (posologie × durée), jamais un choix silencieux du DT.
     quantityProposed = quantityFromPosology;
   } else if (quantityMarked != null) {
     quantityProposed = quantityMarked;

@@ -58,7 +58,7 @@ import { personnelService } from "@/services/personnelService";
 import { prescriptionService } from "@/services/prescriptionService";
 import type { Consultation, Patient, Personnel } from "@/types";
 import { apiMessage } from "@/lib/apiError";
-import { blankLine, lineFromItem, linesFromText, prescriptionText, rhythmOf, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
+import { blankLine, composeMedication, lineFromItem, linesFromText, prescriptionText, rhythmOf, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
 
 const statusConfig = {
   in_progress: { label: "En cours", color: "bg-warning/10 text-warning border-warning/20", icon: Clock },
@@ -83,16 +83,17 @@ function sexOf(gender?: string) {
 }
 
 function itemsPayload(lines: OrdonnanceLine[]) {
-  return lines.filter((line) => line.medication.trim()).map((line) => {
+  return lines.filter((line) => composeMedication(line).trim() || line.medication.trim()).map((line) => {
     const rhythm = rhythmOf(line);
     const route = line.route.trim();
     const dosage = line.dosage.trim();
+    const medication = composeMedication(line).trim() || line.medication.trim();
     return {
-      medication: line.medication.trim(),
+      medication,
       dosage: dosage || "Selon prescription",
       // Conserver la posologie saisie (abréviations incluses) pour le parseur pharmacie.
       posology: dosage || rhythm || "Selon prescription",
-      form: line.form.trim() || undefined,
+      form: line.form.trim() || line.formAbbrev.trim() || undefined,
       ...(rhythm ? { frequency: rhythm } : {}),
       duration: line.duration.trim() || "Selon prescription",
       ...(route.length >= 2 ? { administrationRoute: route } : {}),

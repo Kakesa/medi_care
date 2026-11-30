@@ -2,6 +2,12 @@ import jsPDF from "jspdf";
 
 export type OrdonnanceLine = {
   medication: string;
+  /** Nom commercial / DCI saisi dans R/ (ex. Tanzol). */
+  productName: string;
+  /** Abréviation de forme sélectionnée (ex. Cés, Amp). */
+  formAbbrev: string;
+  /** Dosage unitaire (ex. 400 mg). */
+  strength: string;
   dosage: string;
   form: string;
   times: string;
@@ -37,7 +43,67 @@ export type OrdonnanceSheet = {
 export const periodOptions = ["jour", "matin", "soir", "8 h", "12 h"] as const;
 
 export function blankLine(): OrdonnanceLine {
-  return { medication: "", dosage: "", form: "", times: "", period: "jour", duration: "", route: "", quantity: "", instructions: "" };
+  return {
+    medication: "",
+    productName: "",
+    formAbbrev: "",
+    strength: "",
+    dosage: "",
+    form: "",
+    times: "",
+    period: "jour",
+    duration: "",
+    route: "",
+    quantity: "",
+    instructions: "",
+  };
+}
+
+/** Compose le texte R/ attendu par le parseur : « Tanzol Cés 400 mg DT 4 ». */
+export function composeMedication(line: Pick<OrdonnanceLine, "productName" | "formAbbrev" | "strength" | "quantity" | "medication">) {
+  const name = line.productName.trim();
+  if (!name && line.medication.trim()) return line.medication.trim();
+  const parts = [
+    name,
+    line.formAbbrev.trim(),
+    line.strength.trim(),
+    line.quantity.trim() ? `DT ${line.quantity.trim()}` : "",
+  ].filter(Boolean);
+  return parts.join(" ");
+}
+
+/** Reprend une ancienne ligne libre pour préremplir les champs structurés. */
+export function splitMedicationFields(medication: string, quantity = ""): Pick<OrdonnanceLine, "productName" | "formAbbrev" | "strength" | "quantity"> {
+  let rest = medication.trim();
+  let qty = quantity.trim();
+  const dtMatch = rest.match(/\b(?:dt|dr)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\b/i);
+  if (dtMatch) {
+    qty = String(dtMatch[1]).replace(",", ".");
+    rest = `${rest.slice(0, dtMatch.index)} ${rest.slice((dtMatch.index || 0) + dtMatch[0].length)}`.replace(/\s+/g, " ").trim();
+  }
+  const strengthMatch = rest.match(/\b(\d+(?:[.,]\d+)?\s*(?:mg|g|ml|mcg|µg|ui|%))\b/i);
+  let strength = "";
+  if (strengthMatch && strengthMatch.index != null) {
+    strength = strengthMatch[1].replace(/\s+/g, " ");
+    rest = `${rest.slice(0, strengthMatch.index)} ${rest.slice(strengthMatch.index + strengthMatch[0].length)}`.replace(/\s+/g, " ").trim();
+  }
+  const formTokens = ["cés", "ces", "amps", "amp", "cps", "comp", "fl", "inj", "gel", "cr", "pomm", "gtt", "sach", "suppo", "cé", "ce", "cp"];
+  let formAbbrev = "";
+  const tokens = rest.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    const last = tokens[tokens.length - 1];
+    if (formTokens.includes(last.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
+      formAbbrev = last;
+      tokens.pop();
+      rest = tokens.join(" ");
+    }
+  }
+  return {
+    productName: rest,
+    formAbbrev,
+    strength,
+    quantity: qty,
+  };
 }
 
 export function rhythmOf(line: OrdonnanceLine) {
@@ -81,7 +147,14 @@ export function linesFromText(text?: string): OrdonnanceLine[] {
     const [first, ...rest] = chunk.split("\n");
     const medication = first.replace(/^R\/\s*/, "").trim();
     const sentence = rest.join(" ").replace(/^S\/\s*/, "").trim().replace(/\/j$/, "");
-    return { ...blankLine(), medication, dosage: sentence };
+    const split = splitMedicationFields(medication);
+    return {
+      ...blankLine(),
+      medication: composeMedication({ ...split, medication }),
+      ...split,
+      dosage: sentence,
+      form: split.formAbbrev,
+    };
   });
   return lines.length ? lines : [blankLine()];
 }
@@ -89,12 +162,17 @@ export function linesFromText(text?: string): OrdonnanceLine[] {
 export function lineFromItem(item: { medication: string; dosage: string; posology: string; form?: string; frequency?: string; duration: string; administrationRoute?: string; quantityPrescribed?: number; instructions?: string }): OrdonnanceLine {
   const fromDosage = item.dosage && item.dosage !== "Selon prescription" ? item.dosage.replace(/\/j$/, "") : "";
   const fromPosology = item.posology && item.posology !== "Selon prescription" ? item.posology.replace(/\/j$/, "") : "";
+  const split = splitMedicationFields(
+    item.medication,
+    item.quantityPrescribed ? String(item.quantityPrescribed) : "",
+  );
   return {
     ...blankLine(),
-    medication: item.medication,
+    medication: composeMedication({ ...split, medication: item.medication }),
+    ...split,
     dosage: fromDosage || fromPosology,
+    form: item.form || split.formAbbrev,
     route: item.administrationRoute || "",
-    quantity: item.quantityPrescribed ? String(item.quantityPrescribed) : "",
     instructions: item.instructions || "",
   };
 }

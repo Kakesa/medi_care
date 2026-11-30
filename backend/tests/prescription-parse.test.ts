@@ -79,9 +79,9 @@ describe('parseur de prescriptions pharmaceutiques', () => {
     expect(quote.billable).toBe(true);
   });
 
-  it('détecte l’anomalie Artemether : propose 6 et alerte si DR 5 ≠ posologie', () => {
+  it('détecte l’anomalie Artemether : propose 6 et alerte si DT 5 ≠ posologie', () => {
     const parsed = parsePrescriptionLine({
-      rawText: 'R/ Artemether Amp 80 mg DR 5 S/ 2 amps/j || 3j',
+      rawText: 'R/ Artemether Amp 80 mg DT 5 S/ 2 amps/j || 3j',
     });
 
     expect(parsed.medicationName.toLowerCase()).toBe('artemether');
@@ -94,6 +94,7 @@ describe('parseur de prescriptions pharmaceutiques', () => {
     expect(parsed.quantityProposed).toBe(6);
     expect(parsed.needsPharmacistValidation).toBe(true);
     expect(parsed.alerts.some((alert) => alert.code === 'quantity_ambiguous')).toBe(true);
+    expect(parsed.alerts[0].message).toContain('DT 5');
     expect(parsed.alerts[0].message.toLowerCase()).toContain('ne correspond pas');
 
     const match = matchCatalogProduct(parsed, catalog);

@@ -26,7 +26,7 @@ export const DEFAULT_PHARMACY_ABBREVIATIONS: PharmacyAbbreviationDef[] = [
   { code: 'per_j', meaning: 'Par jour', kind: 'frequency', variants: ['/j', 'par j', 'par jour', 'pj', 'die'], active: true },
   { code: 'h', meaning: 'Heure', kind: 'duration', variants: ['h', 'hr', 'heure', 'heures'], active: true },
   { code: 'j', meaning: 'Jour', kind: 'duration', variants: ['j', 'jr', 'jour', 'jours', 'd'], active: true },
-  { code: 'dr', meaning: 'Quantité à délivrer', kind: 'marker', variants: ['dr', 'qte', 'qté', 'qty'], active: true },
+  { code: 'dt', meaning: 'Quantité à délivrer', kind: 'marker', variants: ['dt', 'dr', 'qte', 'qté', 'qty'], active: true },
   { code: 's', meaning: 'Signatura / posologie', kind: 'marker', variants: ['s/', 's'], active: true },
 ];
 

@@ -254,86 +254,85 @@ export default function OrdonnanceEditor({ lines, recommendations, sheet, onLine
           const selectedForm = formAbbrevs.find((item) => item.code === row.formAbbrev || formLabel(item) === row.formAbbrev);
           return (
             <div key={index} className="space-y-1">
-              <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
-                <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">R/</span>
-                <Input
-                  value={row.productName}
-                  disabled={readOnly}
-                  placeholder="Tanzol"
-                  aria-label="Nom du médicament"
-                  className={cn(field, "w-[8.5rem] sm:w-[10rem]")}
-                  onChange={(event) => updateStructured(index, { productName: event.target.value })}
-                />
-                <Select
-                  value={selectedForm?.code || (row.formAbbrev ? row.formAbbrev : NONE_FORM)}
-                  disabled={readOnly}
-                  onValueChange={(value) => {
-                    if (value === NONE_FORM) {
-                      updateStructured(index, { formAbbrev: "", form: "" });
-                      return;
-                    }
-                    const item = formAbbrevs.find((entry) => entry.code === value);
-                    updateStructured(index, {
-                      formAbbrev: item ? formLabel(item) : value,
-                      form: item?.unit || item?.meaning || value,
-                    });
-                  }}
-                >
-                  <SelectTrigger className="h-9 w-[8.5rem] border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus:ring-0 rounded-none">
-                    <SelectValue placeholder="Abréviation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE_FORM}>Abréviation…</SelectItem>
-                    {formAbbrevs.map((item) => (
-                      <SelectItem key={item.code} value={item.code}>
-                        {formLabel(item)} — {item.meaning}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  value={row.strength}
-                  disabled={readOnly}
-                  placeholder="400 mg"
-                  aria-label="Dosage"
-                  className={cn(field, "w-[5.5rem]")}
-                  onChange={(event) => updateStructured(index, { strength: event.target.value })}
-                />
-                <span className="shrink-0 pb-1 font-serif text-sm font-bold leading-none">DT</span>
-                <Input
-                  value={row.quantity}
-                  disabled={readOnly}
-                  placeholder="4"
-                  inputMode="numeric"
-                  aria-label="Quantité à délivrer"
-                  className={cn(field, "w-12 text-center")}
-                  onChange={(event) => updateStructured(index, { quantity: event.target.value.replace(/[^\d.,]/g, "") })}
-                />
-                <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">S/</span>
-                <Input
-                  value={row.dosage}
-                  disabled={readOnly}
-                  placeholder="1cé /j après 72h"
-                  aria-label="Posologie"
-                  className={cn(field, "min-w-[10rem] flex-1")}
-                  onChange={(event) => updateStructured(index, { dosage: event.target.value })}
-                />
-                {!readOnly && lines.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    onClick={() => onLines(lines.filter((_, current) => current !== index))}
-                    aria-label="Retirer le médicament"
+              <div className="overflow-x-auto">
+                <div className="flex min-w-max flex-nowrap items-end gap-2">
+                  <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">R/</span>
+                  <Input
+                    value={row.productName}
+                    disabled={readOnly}
+                    placeholder="Tanzol"
+                    aria-label="Nom du médicament"
+                    className={cn(field, "w-28 shrink-0")}
+                    onChange={(event) => updateStructured(index, { productName: event.target.value })}
+                  />
+                  <Select
+                    value={selectedForm?.code || (row.formAbbrev ? row.formAbbrev : NONE_FORM)}
+                    disabled={readOnly}
+                    onValueChange={(value) => {
+                      if (value === NONE_FORM) {
+                        updateStructured(index, { formAbbrev: "", form: "" });
+                        return;
+                      }
+                      const item = formAbbrevs.find((entry) => entry.code === value);
+                      updateStructured(index, {
+                        formAbbrev: item ? formLabel(item) : value,
+                        form: item?.unit || item?.meaning || value,
+                      });
+                    }}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
+                    <SelectTrigger className="h-9 w-36 shrink-0 border-0 border-b border-dotted border-foreground/40 bg-transparent px-1 shadow-none focus:ring-0 rounded-none">
+                      <SelectValue placeholder="Abréviation" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_FORM}>Abréviation…</SelectItem>
+                      {formAbbrevs.map((item) => (
+                        <SelectItem key={item.code} value={item.code}>
+                          {formLabel(item)} — {item.meaning}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    value={row.strength}
+                    disabled={readOnly}
+                    placeholder="400 mg"
+                    aria-label="Dosage"
+                    className={cn(field, "w-20 shrink-0")}
+                    onChange={(event) => updateStructured(index, { strength: event.target.value })}
+                  />
+                  <span className="shrink-0 pb-1 font-serif text-sm font-bold leading-none">DT</span>
+                  <Input
+                    value={row.quantity}
+                    disabled={readOnly}
+                    placeholder="4"
+                    inputMode="numeric"
+                    aria-label="Quantité à délivrer"
+                    className={cn(field, "w-12 shrink-0 text-center")}
+                    onChange={(event) => updateStructured(index, { quantity: event.target.value.replace(/[^\d.,]/g, "") })}
+                  />
+                  <span className="shrink-0 pb-1 font-serif text-lg font-bold leading-none">S/</span>
+                  <Input
+                    value={row.dosage}
+                    disabled={readOnly}
+                    placeholder="1cé /j après 72h"
+                    aria-label="Posologie"
+                    className={cn(field, "w-52 shrink-0")}
+                    onChange={(event) => updateStructured(index, { dosage: event.target.value })}
+                  />
+                  {!readOnly && lines.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      onClick={() => onLines(lines.filter((_, current) => current !== index))}
+                      aria-label="Retirer le médicament"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
-              <p className="pl-6 text-[11px] text-muted-foreground">
-                Aperçu R/ : <span className="font-medium text-foreground">{composeMedication(row) || "—"}</span>
-              </p>
               {preview && (composeMedication(row) || row.dosage.trim()) && (
                 <div className="space-y-0.5 pl-6">
                   <p className="text-[11px] text-muted-foreground">{previewLabel(preview) || "Analyse en cours…"}</p>

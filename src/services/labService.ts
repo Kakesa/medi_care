@@ -55,6 +55,18 @@ export interface LabExam {
     phone?: string;
     allergies: string[];
   };
+  consumablesDeductedAt?: string;
+  consumableUsages?: Array<{
+    productId?: string;
+    productName: string;
+    lotId?: string;
+    lotNumber: string;
+    quantity: number;
+    unit: string;
+    reason: string;
+    at?: string;
+    actorName: string;
+  }>;
 }
 
 export function consultationReference(notes: string) {

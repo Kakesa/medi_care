@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useToast } from "@/hooks/use-toast";
 import { organizationService, type OrganizationRecord, type OrganizationStatus } from "@/services/organizationService";
 import { userAdminService } from "@/services/userAdminService";
@@ -31,8 +32,9 @@ export default function Hospitals() {
   const [adminForm, setAdminForm] = useState(emptyAdmin);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<OrganizationStatus | "">("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
-  const load = async (term = search, selected = status) => {
+  const load = async (term = debouncedSearch, selected = status) => {
     setIsLoading(true);
     setError("");
     try {
@@ -49,8 +51,8 @@ export default function Hospitals() {
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    void load(debouncedSearch, status);
+  }, [debouncedSearch, status]);
 
   const createHospital = async () => {
     try {
@@ -134,7 +136,6 @@ export default function Hospitals() {
           <option value="suspended">Suspendus</option>
           <option value="rejected">Refusés</option>
         </select>
-        <Button variant="outline" onClick={() => void load()}>Filtrer</Button>
       </div>
 
       {isLoading && <p className="text-sm text-muted-foreground">Chargement...</p>}

@@ -3,6 +3,7 @@ import {
   ArrowDownLeft, ArrowUpRight, Download, Edit, FileText, MapPin, Package,
   Plus, Printer, Search, Trash2, Upload,
 } from "lucide-react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -213,8 +214,8 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [searchDraft, setSearchDraft] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const search = useDebouncedValue(searchInput.trim(), 250);
   const [category, setCategory] = useState(initialCategory || "all");
   const [status, setStatus] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
@@ -238,6 +239,10 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
       toast.error(apiMessage(error));
     }
   };
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, category, status]);
 
   useEffect(() => {
     void load();
@@ -398,10 +403,16 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <form className="relative flex-1" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(searchDraft.trim()); }}>
+        <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Nom, DCI, code ou code-barres" className="pl-10" />
-        </form>
+          <Input
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Nom, DCI, code ou code-barres"
+            className="pl-10"
+            aria-label="Rechercher un produit"
+          />
+        </div>
         <Select value={category} onValueChange={(value) => { setCategory(value); setPage(1); }}>
           <SelectTrigger className="w-full lg:w-44"><SelectValue placeholder="Catégorie" /></SelectTrigger>
           <SelectContent>

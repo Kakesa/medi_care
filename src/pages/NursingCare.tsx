@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiMessage } from '@/lib/apiError';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useToast } from '@/hooks/use-toast';
 import { ActiveTreatments } from '@/pages/nursing/ActiveTreatments';
 import { SurveillanceSheet } from '@/pages/nursing/SurveillanceSheet';
@@ -278,6 +279,7 @@ export default function NursingCarePage() {
   const [thresholds, setThresholds] = useState<NursingThresholds | null>(null);
   const [selectedDate, setSelectedDate] = useState(localDate());
   const [patientSearch, setPatientSearch] = useState('');
+  const debouncedPatientSearch = useDebouncedValue(patientSearch.trim(), 250);
   const [section, setSection] = useState('patients');
   const [isLoading, setIsLoading] = useState(true);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
@@ -297,7 +299,7 @@ export default function NursingCarePage() {
         nursingService.getCare({ date: selectedDate }),
         nursingService.getReport(),
       ]);
-      const page = await nursingService.getPatients(patientSearch);
+      const page = await nursingService.getPatients(debouncedPatientSearch);
       setDashboard(overview);
       setPatients(page.data);
       setCare(carePage.data);
@@ -308,7 +310,7 @@ export default function NursingCarePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [patientSearch, selectedDate]);
+  }, [debouncedPatientSearch, selectedDate]);
 
   useEffect(() => { void reload(); }, [reload]);
 

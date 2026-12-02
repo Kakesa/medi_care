@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { Download, Edit, FileText, Plus, Search, Trash2, Upload } from "lucide-react";
+import {
+  ArrowDownLeft, ArrowUpRight, Download, Edit, FileText, MapPin, Package,
+  Plus, Printer, Search, Trash2, Upload,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +24,7 @@ import { pharmacyService, type PharmacyStockSheet } from "@/services/pharmacySer
 import type { PharmacyProduct } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const emptyForm = {

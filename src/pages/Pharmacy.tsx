@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle,
   BarChart3,
   Boxes,
   ClipboardList,
@@ -40,7 +39,7 @@ import {
   PharmacyStockLotsPanel,
   PharmacySuppliersPanel,
 } from "@/components/pharmacy/PharmacySections";
-import { pharmacyService, type PharmacyDashboard as DashboardData } from "@/services/pharmacyService";
+import { pharmacyService } from "@/services/pharmacyService";
 import type { PharmacyOrder, PharmacyProduct } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
@@ -132,7 +131,6 @@ export default function Pharmacy() {
   const [asideOpen, setAsideOpen] = useState(false);
   const [products, setProducts] = useState<PharmacyProduct[]>([]);
   const [orders, setOrders] = useState<PharmacyOrder[]>([]);
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [isOrderDialogOpen, setIsOrderDialogOpen] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [currency, setCurrency] = useState("EUR");
@@ -169,9 +167,6 @@ export default function Pharmacy() {
       setOrders(orderResult.data);
       setPermissions(access.permissions);
       setCurrency(access.currency);
-      if (access.permissions.includes("pharmacy.reports.operations")) {
-        setDashboard(await pharmacyService.getDashboard());
-      }
     } catch (error) {
       toast.error(apiMessage(error));
     }
@@ -189,17 +184,6 @@ export default function Pharmacy() {
     }),
     [permissions],
   );
-
-  const stats = useMemo(() => ({
-    total: products.length,
-    available: dashboard?.counts.available
-      ?? products.filter((row) => row.quantity > 0 && row.status !== "out_of_stock").length,
-    low: dashboard?.counts.belowAlert
-      ?? products.filter((row) => row.status === "low_stock" || (row.quantity > 0 && row.quantity <= row.minStock)).length,
-    out: dashboard?.counts.outOfStock
-      ?? products.filter((row) => row.quantity <= 0 || row.status === "out_of_stock").length,
-    nearExpiry: dashboard?.counts.nearExpiry ?? 0,
-  }), [dashboard, products]);
 
   const handleOrderSubmit = async () => {
     if (!orderFormData.productId || orderFormData.quantity < 1) {
@@ -282,31 +266,6 @@ export default function Pharmacy() {
           <div className="min-w-0">
             <p className="font-semibold text-foreground">Pharmacie</p>
             <p className="truncate text-xs text-muted-foreground">{hospitalName}</p>
-          </div>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-lg border border-border/70 bg-background/80 px-2.5 py-2">
-            <p className="text-muted-foreground">Produits</p>
-            <p className="text-lg font-semibold">{stats.total}</p>
-          </div>
-          <div className="rounded-lg border border-border/70 bg-background/80 px-2.5 py-2">
-            <p className="text-muted-foreground">Disponibles</p>
-            <p className="text-lg font-semibold text-success">{stats.available}</p>
-          </div>
-          <div className="rounded-lg border border-warning/30 bg-warning/5 px-2.5 py-2">
-            <p className="text-muted-foreground">Stock bas</p>
-            <p className="text-lg font-semibold text-warning">{stats.low}</p>
-          </div>
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2">
-            <p className="text-muted-foreground">Ruptures</p>
-            <p className="text-lg font-semibold text-destructive">{stats.out}</p>
-          </div>
-          <div className="col-span-2 rounded-lg border border-border/70 bg-background/80 px-2.5 py-2">
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              Lots proches de l’expiration
-            </div>
-            <p className="text-lg font-semibold">{stats.nearExpiry}</p>
           </div>
         </div>
       </div>

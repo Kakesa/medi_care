@@ -16,8 +16,8 @@ export const listLabConsumablesSchema = envelope(empty, z.object({
 }).optional().default({}));
 
 const conservationSchema = z.object({
-  temperatureMin: z.number().optional(),
-  temperatureMax: z.number().optional(),
+  temperatureMin: z.number().nullable().optional(),
+  temperatureMax: z.number().nullable().optional(),
   temperatureUnit: z.enum(['C', 'F']).optional(),
   lightSensitive: z.boolean().optional(),
   humidityNote: z.string().trim().max(160).optional(),

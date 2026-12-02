@@ -3,7 +3,7 @@ import { AlertTriangle, Package, Plus, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -147,8 +147,8 @@ export default function LabConsumables() {
         minStock: Number(form.minStock) || 0,
         maxStock: Number(form.maxStock) || 0,
         conservation: {
-          temperatureMin: form.temperatureMin === "" ? null : Number(form.temperatureMin),
-          temperatureMax: form.temperatureMax === "" ? null : Number(form.temperatureMax),
+          ...(form.temperatureMin !== "" ? { temperatureMin: Number(form.temperatureMin) } : {}),
+          ...(form.temperatureMax !== "" ? { temperatureMax: Number(form.temperatureMax) } : {}),
           temperatureUnit: "C",
           lightSensitive: form.lightSensitive,
           humidityNote: form.humidityNote || undefined,
@@ -581,7 +581,10 @@ export default function LabConsumables() {
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Nouveau consommable</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Nouveau consommable</DialogTitle>
+            <DialogDescription>Créer un article du catalogue laboratoire (unités, seuils et conservation).</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             <div><Label>Nom</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div><Label>Code</Label><Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
@@ -628,7 +631,10 @@ export default function LabConsumables() {
 
       <Dialog open={Boolean(detailOpen)} onOpenChange={(open) => !open && setDetailOpen(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{detailOpen?.name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{detailOpen?.name || "Détail consommable"}</DialogTitle>
+            <DialogDescription>Conservation, lots et historique des modifications catalogue.</DialogDescription>
+          </DialogHeader>
           {detailOpen && (
             <div className="space-y-4 text-sm">
               <div>
@@ -688,7 +694,10 @@ export default function LabConsumables() {
 
       <Dialog open={Boolean(receiveOpen)} onOpenChange={(open) => !open && setReceiveOpen(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Réception — {receiveOpen?.name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Réception — {receiveOpen?.name}</DialogTitle>
+            <DialogDescription>Enregistrer une entrée de stock avec lot et date de péremption.</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             {pendingReceptions.filter((req) => req.lines.some((line) => line.productId === receiveOpen?.id)).length > 0 && (
               <div>
@@ -737,7 +746,10 @@ export default function LabConsumables() {
 
       <Dialog open={recipeOpen} onOpenChange={setRecipeOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Associer un consommable à un examen</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Associer un consommable à un examen</DialogTitle>
+            <DialogDescription>Définir la quantité consommée automatiquement à chaque réalisation.</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             <div><Label>Nom exact de l'examen</Label><Input value={recipeForm.examName} onChange={(e) => setRecipeForm({ ...recipeForm, examName: e.target.value })} placeholder="Test de grossesse" /></div>
             <div>
@@ -761,7 +773,10 @@ export default function LabConsumables() {
 
       <Dialog open={wasteOpen} onOpenChange={setWasteOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Signaler une perte / matériel défectueux</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Signaler une perte / matériel défectueux</DialogTitle>
+            <DialogDescription>Déduire du stock un consommable perdu, endommagé ou invalide.</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             <div>
               <Label>Consommable</Label>
@@ -787,7 +802,10 @@ export default function LabConsumables() {
 
       <Dialog open={restockOpen} onOpenChange={setRestockOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Demande de réapprovisionnement</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Demande de réapprovisionnement</DialogTitle>
+            <DialogDescription>Envoyer une demande à l’administrateur pour une commande fournisseur.</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             <div>
               <Label>Consommable</Label>
@@ -811,7 +829,10 @@ export default function LabConsumables() {
 
       <Dialog open={inventoryOpen} onOpenChange={setInventoryOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Soumettre un inventaire</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Soumettre un inventaire</DialogTitle>
+            <DialogDescription>Soumettre un comptage physique ; la correction du stock reste réservée à l’admin.</DialogDescription>
+          </DialogHeader>
           <div className="grid gap-3">
             <div>
               <Label>Consommable</Label>

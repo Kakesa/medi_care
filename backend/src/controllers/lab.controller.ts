@@ -77,6 +77,21 @@ export const setLabConsumableRecipeActive = asyncHandler(async (req: Request, re
 export const reportLabConsumableWaste = asyncHandler(async (req: Request, res: Response) => {
   res.json(await labConsumables.reportLabWaste(auth(req), org(req), req.body, req.ip));
 });
+export const submitLabRestockRequest = asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json(await labConsumables.submitRestockRequest(auth(req), org(req), req.body, req.ip));
+});
+export const submitLabInventoryCount = asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json(await labConsumables.submitInventoryCount(auth(req), org(req), req.body, req.ip));
+});
+export const listLabConsumableRequests = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listLabConsumableRequests(auth(req), org(req), req.query as { kind?: string; status?: string }));
+});
+export const decideLabConsumableRequest = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.decideLabConsumableRequest(auth(req), org(req), req.params.id, req.body, req.ip));
+});
+export const labConsumableReports = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.labConsumableReports(auth(req), org(req), req.query as { from?: string; to?: string }));
+});
 
 export const listPrescriptions = asyncHandler(async (req: Request, res: Response) => {
   res.json(await prescriptions.listPrescriptions(auth(req), org(req), {

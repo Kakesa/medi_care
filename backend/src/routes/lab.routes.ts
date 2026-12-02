@@ -8,11 +8,16 @@ import { validate } from '../middlewares/validate.middleware.js';
 import {
   adjustLabConsumableSchema,
   createLabConsumableSchema,
+  decideRequestSchema,
+  inventoryRequestSchema,
   labConsumableParamsSchema,
   listLabConsumablesSchema,
   listLabMovementsSchema,
+  listRequestsSchema,
   receiveLabConsumableSchema,
   recipeActiveSchema,
+  reportsSchema,
+  restockRequestSchema,
   updateLabConsumableSchema,
   upsertRecipeSchema,
   wasteLabConsumableSchema,
@@ -30,6 +35,11 @@ router.use(authenticate, requireTenant);
 router.get('/consumables/meta', requireRoles(...consumableReaders), lab.labConsumableMeta);
 router.get('/consumables/alerts', requireRoles(...consumableReaders), lab.listLabConsumableAlerts);
 router.get('/consumables/movements', requireRoles(...consumableReaders), validate(listLabMovementsSchema), lab.listLabConsumableMovements);
+router.get('/consumables/reports', requireRoles(...consumableAdmins), validate(reportsSchema), lab.labConsumableReports);
+router.get('/consumables/requests', requireRoles(...consumableReaders), validate(listRequestsSchema), lab.listLabConsumableRequests);
+router.post('/consumables/requests/restock', requireRoles(...consumableReaders), validate(restockRequestSchema), lab.submitLabRestockRequest);
+router.post('/consumables/requests/inventory', requireRoles(...consumableReaders), validate(inventoryRequestSchema), lab.submitLabInventoryCount);
+router.post('/consumables/requests/:id/decide', requireRoles(...consumableAdmins), validate(decideRequestSchema), lab.decideLabConsumableRequest);
 router.get('/consumables/recipes', requireRoles(...consumableReaders), lab.listLabConsumableRecipes);
 router.post('/consumables/recipes', requireRoles(...consumableAdmins), validate(upsertRecipeSchema), lab.upsertLabConsumableRecipe);
 router.patch('/consumables/recipes/:id', requireRoles(...consumableAdmins), validate(recipeActiveSchema), lab.setLabConsumableRecipeActive);

@@ -82,6 +82,10 @@ class LabConsumableService {
         canReceive: boolean;
         canAssociate: boolean;
         canAdjust: boolean;
+        canValidateAdjustment: boolean;
+        canRequestRestock: boolean;
+        canSubmitInventory: boolean;
+        canViewReports: boolean;
         canReportWaste: boolean;
       };
     }>('/lab/consumables/meta');
@@ -160,6 +164,58 @@ class LabConsumableService {
   reportWaste(data: { productId: string; quantity: number; reason: string; examId?: string; lotId?: string }) {
     return httpClient.post('/lab/consumables/waste', data);
   }
+
+  requests(query?: { kind?: string; status?: string }) {
+    return httpClient.get<LabConsumableRequest[]>('/lab/consumables/requests', query);
+  }
+
+  requestRestock(data: { reason?: string; lines: Array<{ productId: string; requestedQty: number; note?: string }> }) {
+    return httpClient.post<LabConsumableRequest>('/lab/consumables/requests/restock', data);
+  }
+
+  submitInventory(data: { reason?: string; lines: Array<{ productId: string; countedQty: number; lotId?: string; note?: string }> }) {
+    return httpClient.post<LabConsumableRequest>('/lab/consumables/requests/inventory', data);
+  }
+
+  decideRequest(id: string, data: { decision: 'approved' | 'rejected'; comment?: string }) {
+    return httpClient.post<LabConsumableRequest>(`/lab/consumables/requests/${id}/decide`, data);
+  }
+
+  reports(query?: { from?: string; to?: string }) {
+    return httpClient.get<LabConsumableReport>('/lab/consumables/reports', query);
+  }
 }
+
+export type LabConsumableRequest = {
+  id: string;
+  kind: 'restock' | 'inventory';
+  status: 'pending' | 'approved' | 'rejected' | 'applied';
+  reason: string;
+  lines: Array<{
+    id?: string;
+    productId: string;
+    productName: string;
+    lotNumber?: string;
+    theoreticalQty: number | null;
+    countedQty: number | null;
+    requestedQty: number | null;
+    variance: number | null;
+    unit: string;
+  }>;
+  submittedByName: string;
+  submittedAt?: string;
+  decidedByName?: string;
+  decisionComment?: string;
+};
+
+export type LabConsumableReport = {
+  period: { from: string; to: string };
+  totals: { movements: number; consumedUnits: number; examsWithConsumption: number; pendingRequests: number };
+  topUsed: Array<{ productId: string; productName: string; quantity: number }>;
+  consumptionByUser: Array<{ userName: string; quantity: number }>;
+  outOfStock: Array<{ productId: string; productName: string; quantity: number; minStock: number }>;
+  lowStock: Array<{ productId: string; productName: string; quantity: number; minStock: number }>;
+  expiring: Array<{ productId: string; productName: string; lotNumber: string; quantityRemaining: number; expiresAt?: string }>;
+};
 
 export const labConsumableService = new LabConsumableService();

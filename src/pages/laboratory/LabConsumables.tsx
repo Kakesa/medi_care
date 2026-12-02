@@ -18,6 +18,8 @@ import {
   type LabConsumableAlert,
   type LabConsumableMovement,
   type LabConsumableRecipe,
+  type LabConsumableReport,
+  type LabConsumableRequest,
 } from "@/services/labConsumableService";
 
 const emptyForm = {
@@ -40,12 +42,18 @@ export default function LabConsumables() {
   const [alerts, setAlerts] = useState<LabConsumableAlert[]>([]);
   const [movements, setMovements] = useState<LabConsumableMovement[]>([]);
   const [recipes, setRecipes] = useState<LabConsumableRecipe[]>([]);
+  const [requests, setRequests] = useState<LabConsumableRequest[]>([]);
+  const [report, setReport] = useState<LabConsumableReport | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [permissions, setPermissions] = useState({
     canManage: false,
     canReceive: false,
     canAssociate: false,
     canAdjust: false,
+    canValidateAdjustment: false,
+    canRequestRestock: false,
+    canSubmitInventory: false,
+    canViewReports: false,
     canReportWaste: false,
   });
   const [loading, setLoading] = useState(true);
@@ -53,6 +61,8 @@ export default function LabConsumables() {
   const [receiveOpen, setReceiveOpen] = useState<LabConsumable | null>(null);
   const [recipeOpen, setRecipeOpen] = useState(false);
   const [wasteOpen, setWasteOpen] = useState(false);
+  const [restockOpen, setRestockOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [receive, setReceive] = useState({
     quantity: 100,
@@ -71,16 +81,19 @@ export default function LabConsumables() {
     quantity: 1,
     reason: "",
   });
+  const [restockForm, setRestockForm] = useState({ productId: "", requestedQty: 50, reason: "" });
+  const [inventoryForm, setInventoryForm] = useState({ productId: "", countedQty: 0, reason: "" });
 
   const load = async () => {
     setLoading(true);
     try {
-      const [meta, list, alertRows, movementRows, recipeRows] = await Promise.all([
-        labConsumableService.meta(),
+      const meta = await labConsumableService.meta();
+      const [list, alertRows, movementRows, recipeRows, requestRows] = await Promise.all([
         labConsumableService.list(),
         labConsumableService.alerts(),
         labConsumableService.movements({ limit: 50 }),
         labConsumableService.recipes(),
+        labConsumableService.requests(),
       ]);
       setCategories(meta.categories);
       setPermissions(meta.permissions);
@@ -88,6 +101,12 @@ export default function LabConsumables() {
       setAlerts(alertRows);
       setMovements(movementRows);
       setRecipes(recipeRows);
+      setRequests(requestRows);
+      if (meta.permissions.canViewReports) {
+        setReport(await labConsumableService.reports());
+      } else {
+        setReport(null);
+      }
     } catch (error) {
       toast({ variant: "destructive", title: "Consommables indisponibles", description: apiMessage(error) });
     } finally {
@@ -170,6 +189,47 @@ export default function LabConsumables() {
     }
   };
 
+  const saveRestock = async () => {
+    try {
+      await labConsumableService.requestRestock({
+        reason: restockForm.reason || undefined,
+        lines: [{ productId: restockForm.productId, requestedQty: Number(restockForm.requestedQty) || 1 }],
+      });
+      setRestockOpen(false);
+      toast({ title: "Demande de réapprovisionnement envoyée" });
+      await load();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Demande refusée", description: apiMessage(error) });
+    }
+  };
+
+  const saveInventory = async () => {
+    try {
+      await labConsumableService.submitInventory({
+        reason: inventoryForm.reason || undefined,
+        lines: [{ productId: inventoryForm.productId, countedQty: Number(inventoryForm.countedQty) || 0 }],
+      });
+      setInventoryOpen(false);
+      toast({ title: "Inventaire soumis à validation" });
+      await load();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Inventaire refusé", description: apiMessage(error) });
+    }
+  };
+
+  const decideRequest = async (id: string, decision: "approved" | "rejected") => {
+    try {
+      await labConsumableService.decideRequest(id, {
+        decision,
+        comment: decision === "approved" ? "Validé par l'administrateur" : "Refusé",
+      });
+      toast({ title: decision === "approved" ? "Demande validée" : "Demande refusée" });
+      await load();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Décision impossible", description: apiMessage(error) });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -185,6 +245,16 @@ export default function LabConsumables() {
           <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
             <RefreshCw className="mr-2 h-4 w-4" /> Actualiser
           </Button>
+          {permissions.canRequestRestock && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setRestockOpen(true)}>
+              Demander réappro
+            </Button>
+          )}
+          {permissions.canSubmitInventory && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setInventoryOpen(true)}>
+              Soumettre inventaire
+            </Button>
+          )}
           {permissions.canReportWaste && (
             <Button type="button" variant="outline" size="sm" onClick={() => setWasteOpen(true)}>
               Signaler une perte
@@ -211,6 +281,8 @@ export default function LabConsumables() {
             <TabsTrigger value="stock">Stock ({items.length})</TabsTrigger>
             <TabsTrigger value="alerts">Alertes ({alerts.length}{lowCount ? ` · ${lowCount} critiques` : ""})</TabsTrigger>
             <TabsTrigger value="recipes">Associations ({recipes.length})</TabsTrigger>
+            <TabsTrigger value="requests">Demandes ({requests.filter((row) => row.status === "pending").length})</TabsTrigger>
+            {permissions.canViewReports && <TabsTrigger value="reports">Rapports</TabsTrigger>}
             <TabsTrigger value="movements">Mouvements</TabsTrigger>
           </TabsList>
 
@@ -300,6 +372,77 @@ export default function LabConsumables() {
               </Card>
             ))}
           </TabsContent>
+
+          <TabsContent value="requests" className="mt-4 space-y-2">
+            {requests.length === 0 ? (
+              <Card><CardContent className="py-10 text-center text-muted-foreground">Aucune demande.</CardContent></Card>
+            ) : requests.map((request) => (
+              <Card key={request.id}>
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">
+                        {request.kind === "inventory" ? "Inventaire" : "Réapprovisionnement"} · {request.submittedByName}
+                      </p>
+                      <p className="text-sm text-muted-foreground">{request.reason}</p>
+                      {request.lines.map((line) => (
+                        <p key={line.id || `${line.productId}-${line.requestedQty}-${line.countedQty}`} className="text-sm text-muted-foreground">
+                          {line.productName}
+                          {request.kind === "restock"
+                            ? ` · demandé ${line.requestedQty} ${line.unit}`
+                            : ` · théorique ${line.theoreticalQty} / compté ${line.countedQty} (écart ${line.variance ?? 0})`}
+                        </p>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={request.status === "pending" ? "secondary" : request.status === "rejected" ? "destructive" : "default"}>
+                        {request.status}
+                      </Badge>
+                      {permissions.canValidateAdjustment && request.status === "pending" && (
+                        <>
+                          <Button type="button" size="sm" onClick={() => void decideRequest(request.id, "approved")}>Valider</Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => void decideRequest(request.id, "rejected")}>Refuser</Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </TabsContent>
+
+          {permissions.canViewReports && (
+            <TabsContent value="reports" className="mt-4 space-y-3">
+              {!report ? (
+                <Card><CardContent className="py-10 text-center text-muted-foreground">Rapport indisponible.</CardContent></Card>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Unités consommées</p><p className="text-2xl font-semibold">{report.totals.consumedUnits}</p></CardContent></Card>
+                    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Examens</p><p className="text-2xl font-semibold">{report.totals.examsWithConsumption}</p></CardContent></Card>
+                    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Ruptures</p><p className="text-2xl font-semibold">{report.outOfStock.length}</p></CardContent></Card>
+                    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Demandes en attente</p><p className="text-2xl font-semibold">{report.totals.pendingRequests}</p></CardContent></Card>
+                  </div>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-base">Produits les plus utilisés</CardTitle></CardHeader>
+                    <CardContent className="space-y-1 text-sm">
+                      {report.topUsed.length === 0 ? <p className="text-muted-foreground">Aucune consommation.</p> : report.topUsed.map((row) => (
+                        <p key={row.productId}>{row.productName} · {row.quantity}</p>
+                      ))}
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-base">Lots bientôt périmés</CardTitle></CardHeader>
+                    <CardContent className="space-y-1 text-sm">
+                      {report.expiring.length === 0 ? <p className="text-muted-foreground">Aucun.</p> : report.expiring.map((row) => (
+                        <p key={`${row.productId}-${row.lotNumber}`}>{row.productName} · {row.lotNumber} · {row.quantityRemaining}</p>
+                      ))}
+                    </CardContent>
+                  </Card>
+                </>
+              )}
+            </TabsContent>
+          )}
 
           <TabsContent value="movements" className="mt-4 space-y-2">
             {movements.length === 0 ? (
@@ -419,6 +562,54 @@ export default function LabConsumables() {
             <Button type="button" onClick={() => void saveWaste()}>
               <Package className="mr-2 h-4 w-4" /> Enregistrer la perte
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={restockOpen} onOpenChange={setRestockOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Demande de réapprovisionnement</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <div>
+              <Label>Consommable</Label>
+              <Select value={restockForm.productId} onValueChange={(value) => setRestockForm({ ...restockForm, productId: value })}>
+                <SelectTrigger><SelectValue placeholder="Choisir…" /></SelectTrigger>
+                <SelectContent>
+                  {items.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div><Label>Quantité demandée</Label><Input type="number" min={1} value={restockForm.requestedQty} onChange={(e) => setRestockForm({ ...restockForm, requestedQty: Number(e.target.value) })} /></div>
+            <div><Label>Motif</Label><Textarea value={restockForm.reason} onChange={(e) => setRestockForm({ ...restockForm, reason: e.target.value })} /></div>
+          </div>
+          <DialogFooter>
+            <Button type="button" onClick={() => void saveRestock()}>Envoyer</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={inventoryOpen} onOpenChange={setInventoryOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Soumettre un inventaire</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <div>
+              <Label>Consommable</Label>
+              <Select value={inventoryForm.productId} onValueChange={(value) => setInventoryForm({ ...inventoryForm, productId: value })}>
+                <SelectTrigger><SelectValue placeholder="Choisir…" /></SelectTrigger>
+                <SelectContent>
+                  {items.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div><Label>Quantité comptée</Label><Input type="number" min={0} value={inventoryForm.countedQty} onChange={(e) => setInventoryForm({ ...inventoryForm, countedQty: Number(e.target.value) })} /></div>
+            <div><Label>Commentaire</Label><Textarea value={inventoryForm.reason} onChange={(e) => setInventoryForm({ ...inventoryForm, reason: e.target.value })} /></div>
+          </div>
+          <DialogFooter>
+            <Button type="button" onClick={() => void saveInventory()}>Soumettre à l'admin</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

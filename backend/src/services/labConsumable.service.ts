@@ -130,8 +130,68 @@ export async function listLabConsumableMeta(actor: AuthContext) {
       canReceive: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.RECEIVE),
       canAssociate: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.ASSOCIATE_EXAM),
       canAdjust: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.ADJUST_STOCK),
+      canValidateAdjustment: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.VALIDATE_ADJUSTMENT),
+      canRequestRestock: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.REQUEST_RESTOCK),
+      canSubmitInventory: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.SUBMIT_INVENTORY),
+      canViewReports: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.VIEW_REPORTS),
       canReportWaste: hasLabConsumablePermission(actor.role, LAB_CONSUMABLE_PERMISSIONS.REPORT_WASTE),
     },
+  };
+}
+
+function requestDto(row: {
+  id: string;
+  kind: string;
+  status: string;
+  reason?: string;
+  lines: Array<{
+    id?: string;
+    _id?: { toString(): string };
+    productId: { toString(): string };
+    productName?: string;
+    lotId?: { toString(): string } | null;
+    lotNumber?: string;
+    theoreticalQty?: number | null;
+    countedQty?: number | null;
+    requestedQty?: number | null;
+    unit?: string;
+    note?: string;
+  }>;
+  submittedByName?: string;
+  submittedAt?: Date;
+  decidedByName?: string;
+  decidedAt?: Date | null;
+  decisionComment?: string;
+  appliedMovementIds?: Array<{ toString(): string }>;
+  createdAt?: Date;
+}) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    status: row.status,
+    reason: row.reason || '',
+    lines: row.lines.map((line) => ({
+      id: line.id || line._id?.toString(),
+      productId: line.productId.toString(),
+      productName: line.productName || '',
+      lotId: line.lotId?.toString(),
+      lotNumber: line.lotNumber || '',
+      theoreticalQty: line.theoreticalQty ?? null,
+      countedQty: line.countedQty ?? null,
+      requestedQty: line.requestedQty ?? null,
+      variance: line.countedQty != null && line.theoreticalQty != null
+        ? line.countedQty - line.theoreticalQty
+        : null,
+      unit: line.unit || '',
+      note: line.note || '',
+    })),
+    submittedByName: row.submittedByName || '',
+    submittedAt: row.submittedAt,
+    decidedByName: row.decidedByName || '',
+    decidedAt: row.decidedAt || undefined,
+    decisionComment: row.decisionComment || '',
+    appliedMovementIds: (row.appliedMovementIds || []).map((id) => id.toString()),
+    createdAt: row.createdAt,
   };
 }
 
@@ -379,7 +439,7 @@ export async function listLabStockAlerts(actor: AuthContext, organizationId: str
     status: { $in: ['available', 'expired', 'blocked'] },
     productId: { $in: products.map((row) => row._id) },
   });
-  const alerts: Array<{ type: string; productId: string; productName: string; message: string; lotNumber?: string }> = [];
+  const alerts: Array<{ type: string; productId: string; productName: string; message: string; lotNumber?: string; requestId?: string }> = [];
   for (const product of products) {
     if (product.quantity <= 0) {
       alerts.push({ type: 'out_of_stock', productId: product.id, productName: product.name, message: 'Stock nul' });
@@ -412,6 +472,18 @@ export async function listLabStockAlerts(actor: AuthContext, organizationId: str
         message: `Lot ${lot.lotNumber} bientôt périmé`,
       });
     }
+  }
+  const pending = await LabConsumableRequest.find({ organizationId, status: 'pending' }).limit(50);
+  for (const request of pending) {
+    alerts.push({
+      type: request.kind === 'inventory' ? 'inventory_pending' : 'restock_pending',
+      productId: request.lines[0]?.productId?.toString() || '',
+      productName: request.lines[0]?.productName || 'Demande labo',
+      requestId: request.id,
+      message: request.kind === 'inventory'
+        ? `Inventaire en attente de validation (${request.submittedByName})`
+        : `Réapprovisionnement en attente (${request.submittedByName})`,
+    });
   }
   return alerts;
 }
@@ -697,4 +769,372 @@ export async function reportLabWaste(
   }
 
   return result;
+}
+
+export async function submitRestockRequest(
+  actor: AuthContext,
+  organizationId: string,
+  input: {
+    reason?: string;
+    lines: Array<{ productId: string; requestedQty: number; note?: string }>;
+  },
+  ip?: string,
+) {
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.REQUEST_RESTOCK);
+  if (!input.lines?.length) throw new ApiError(400, 'Au moins une ligne est requise', 'VALIDATION_ERROR');
+  const name = await actorLabel(actor);
+  const lines = [];
+  for (const line of input.lines) {
+    if (!Number.isInteger(line.requestedQty) || line.requestedQty < 1) {
+      throw new ApiError(400, 'Quantité demandée invalide', 'VALIDATION_ERROR');
+    }
+    const product = await requireOwned(PharmacyProduct, line.productId, organizationId, actor, 'pharmacy_product', ip);
+    if (product.kind !== 'consumable' || product.location !== LAB_WAREHOUSE) {
+      throw new ApiError(404, 'Consommable introuvable', 'NOT_FOUND');
+    }
+    lines.push({
+      productId: product._id,
+      productName: product.name,
+      requestedQty: line.requestedQty,
+      theoreticalQty: product.quantity,
+      unit: product.unit,
+      note: line.note?.trim() || '',
+    });
+  }
+  const row = await LabConsumableRequest.create({
+    organizationId,
+    kind: 'restock',
+    status: 'pending',
+    reason: input.reason?.trim() || 'Demande de réapprovisionnement',
+    lines,
+    submittedBy: actor.id,
+    submittedByName: name,
+    submittedAt: new Date(),
+  });
+  await notifyRoles({
+    organizationId,
+    roles: [ROLES.HOSPITAL_ADMIN],
+    type: 'pharmacy',
+    relatedId: row.id,
+    title: 'Réapprovisionnement labo demandé',
+    message: `${name} demande un réapprovisionnement (${lines.length} article(s)).`,
+  });
+  await recordAudit({
+    actorId: actor.id,
+    actorRole: actor.role,
+    organizationId,
+    action: 'LAB_RESTOCK_REQUESTED',
+    resourceType: 'lab_consumable_request',
+    resourceId: row.id,
+    success: true,
+    ip,
+  });
+  return requestDto(row);
+}
+
+export async function submitInventoryCount(
+  actor: AuthContext,
+  organizationId: string,
+  input: {
+    reason?: string;
+    lines: Array<{ productId: string; countedQty: number; lotId?: string; note?: string }>;
+  },
+  ip?: string,
+) {
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.SUBMIT_INVENTORY);
+  if (!input.lines?.length) throw new ApiError(400, 'Au moins une ligne est requise', 'VALIDATION_ERROR');
+  const name = await actorLabel(actor);
+  const lines = [];
+  for (const line of input.lines) {
+    if (!Number.isInteger(line.countedQty) || line.countedQty < 0) {
+      throw new ApiError(400, 'Quantité comptée invalide', 'VALIDATION_ERROR');
+    }
+    const product = await requireOwned(PharmacyProduct, line.productId, organizationId, actor, 'pharmacy_product', ip);
+    if (product.kind !== 'consumable' || product.location !== LAB_WAREHOUSE) {
+      throw new ApiError(404, 'Consommable introuvable', 'NOT_FOUND');
+    }
+    let lotNumber = '';
+    let theoreticalQty = product.quantity;
+    if (line.lotId) {
+      const lot = await StockLot.findOne({ _id: line.lotId, organizationId, productId: product._id, warehouse: LAB_WAREHOUSE });
+      if (!lot) throw new ApiError(404, 'Lot introuvable', 'NOT_FOUND');
+      lotNumber = lot.lotNumber;
+      theoreticalQty = lot.quantityRemaining;
+    }
+    lines.push({
+      productId: product._id,
+      productName: product.name,
+      lotId: line.lotId || undefined,
+      lotNumber,
+      theoreticalQty,
+      countedQty: line.countedQty,
+      unit: product.unit,
+      note: line.note?.trim() || '',
+    });
+  }
+  const row = await LabConsumableRequest.create({
+    organizationId,
+    kind: 'inventory',
+    status: 'pending',
+    reason: input.reason?.trim() || 'Inventaire physique laboratoire',
+    lines,
+    submittedBy: actor.id,
+    submittedByName: name,
+    submittedAt: new Date(),
+  });
+  await notifyRoles({
+    organizationId,
+    roles: [ROLES.HOSPITAL_ADMIN],
+    type: 'pharmacy',
+    relatedId: row.id,
+    title: 'Inventaire labo à valider',
+    message: `${name} a soumis un inventaire (${lines.length} ligne(s)).`,
+  });
+  await recordAudit({
+    actorId: actor.id,
+    actorRole: actor.role,
+    organizationId,
+    action: 'LAB_INVENTORY_SUBMITTED',
+    resourceType: 'lab_consumable_request',
+    resourceId: row.id,
+    success: true,
+    ip,
+  });
+  return requestDto(row);
+}
+
+export async function listLabConsumableRequests(
+  actor: AuthContext,
+  organizationId: string,
+  query?: { kind?: string; status?: string },
+) {
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.VIEW);
+  const filter: Record<string, unknown> = { organizationId };
+  if (query?.kind) filter.kind = query.kind;
+  if (query?.status) filter.status = query.status;
+  const rows = await LabConsumableRequest.find(filter).sort({ createdAt: -1 }).limit(200);
+  return rows.map((row) => requestDto(row));
+}
+
+export async function decideLabConsumableRequest(
+  actor: AuthContext,
+  organizationId: string,
+  id: string,
+  input: { decision: 'approved' | 'rejected'; comment?: string },
+  ip?: string,
+) {
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.VALIDATE_ADJUSTMENT);
+  const row = await requireOwned(LabConsumableRequest, id, organizationId, actor, 'lab_consumable_request', ip);
+  if (row.status !== 'pending') throw new ApiError(409, 'Cette demande a déjà été traitée', 'REQUEST_CLOSED');
+
+  const name = await actorLabel(actor);
+  if (input.decision === 'rejected') {
+    row.status = 'rejected';
+    row.decidedBy = actor.id as never;
+    row.decidedByName = name;
+    row.decidedAt = new Date();
+    row.decisionComment = input.comment?.trim() || 'Refusé';
+    await row.save();
+    await recordAudit({
+      actorId: actor.id,
+      actorRole: actor.role,
+      organizationId,
+      action: 'LAB_REQUEST_REJECTED',
+      resourceType: 'lab_consumable_request',
+      resourceId: row.id,
+      success: true,
+      ip,
+    });
+    return requestDto(row);
+  }
+
+  if (row.kind === 'restock') {
+    row.status = 'approved';
+    row.decidedBy = actor.id as never;
+    row.decidedByName = name;
+    row.decidedAt = new Date();
+    row.decisionComment = input.comment?.trim() || 'Approuvé — réception à planifier';
+    await row.save();
+    await recordAudit({
+      actorId: actor.id,
+      actorRole: actor.role,
+      organizationId,
+      action: 'LAB_RESTOCK_APPROVED',
+      resourceType: 'lab_consumable_request',
+      resourceId: row.id,
+      success: true,
+      ip,
+    });
+    return requestDto(row);
+  }
+
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.ADJUST_STOCK);
+  if (!input.comment || input.comment.trim().length < 3) {
+    throw new ApiError(400, 'Une justification est obligatoire pour valider un inventaire', 'VALIDATION_ERROR');
+  }
+  const movementIds: string[] = [];
+  for (const line of row.lines) {
+    const theoretical = line.theoreticalQty ?? 0;
+    const counted = line.countedQty ?? 0;
+    const delta = counted - theoretical;
+    if (delta === 0) continue;
+    const productId = line.productId.toString();
+    const result = await postStock(actor, organizationId, {
+      productId,
+      quantity: Math.abs(delta),
+      direction: delta > 0 ? 'in' : 'out',
+      type: 'inventory_adjustment',
+      lotId: line.lotId ? String(line.lotId) : undefined,
+      lotNumber: line.lotNumber || `INV-${row.id.slice(-6)}`,
+      warehouse: LAB_WAREHOUSE,
+      reason: `Inventaire ${row.id} : ${input.comment.trim()}`,
+      sourceType: 'lab_inventory',
+      sourceId: row.id,
+      idempotencyKey: `lab-inv:${row.id}:${productId}:${line.lotId || 'prod'}:${delta}`,
+    }, ip);
+    movementIds.push(result.movement.id);
+  }
+  row.status = 'applied';
+  row.decidedBy = actor.id as never;
+  row.decidedByName = name;
+  row.decidedAt = new Date();
+  row.decisionComment = input.comment.trim();
+  row.appliedMovementIds = movementIds as never;
+  await row.save();
+  await recordAudit({
+    actorId: actor.id,
+    actorRole: actor.role,
+    organizationId,
+    action: 'LAB_INVENTORY_APPLIED',
+    resourceType: 'lab_consumable_request',
+    resourceId: row.id,
+    success: true,
+    ip,
+    metadata: { movements: movementIds.length },
+  });
+  return requestDto(row);
+}
+
+export async function labConsumableReports(
+  actor: AuthContext,
+  organizationId: string,
+  query?: { from?: string; to?: string },
+) {
+  assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.VIEW_REPORTS);
+  const from = query?.from ? new Date(query.from) : new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const to = query?.to ? new Date(query.to) : new Date();
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+    throw new ApiError(400, 'Période invalide', 'VALIDATION_ERROR');
+  }
+
+  const products = await PharmacyProduct.find(labProductFilter(organizationId));
+  const productIds = products.map((row) => row._id);
+  const names = new Map(products.map((row) => [row.id, row.name]));
+
+  const movements = await StockMovement.find({
+    organizationId,
+    productId: { $in: productIds },
+    occurredAt: { $gte: from, $lte: to },
+    status: 'validated',
+    type: { $in: ['lab_consume', 'loss', 'inventory_adjustment', 'purchase_receipt'] },
+  }).sort({ occurredAt: -1 });
+
+  const consumptionByProduct = new Map<string, number>();
+  const consumptionByUser = new Map<string, number>();
+  const exams = await Exam.find({
+    organizationId,
+    consumablesDeductedAt: { $gte: from, $lte: to },
+  }).select('name consumableUsages consumablesDeductedAt');
+
+  for (const movement of movements) {
+    if (movement.type === 'lab_consume' || movement.type === 'loss') {
+      const key = movement.productId.toString();
+      consumptionByProduct.set(key, (consumptionByProduct.get(key) || 0) + movement.quantity);
+    }
+  }
+  for (const exam of exams) {
+    for (const usage of exam.consumableUsages || []) {
+      const actorName = usage.actorName || 'Inconnu';
+      consumptionByUser.set(actorName, (consumptionByUser.get(actorName) || 0) + (usage.quantity || 0));
+    }
+  }
+
+  const byExam = exams.map((exam) => ({
+    examName: exam.name,
+    at: exam.consumablesDeductedAt,
+    totalQty: (exam.consumableUsages || []).reduce((sum, usage) => sum + (usage.quantity || 0), 0),
+    lines: (exam.consumableUsages || []).map((usage) => ({
+      productName: usage.productName,
+      quantity: usage.quantity,
+      lotNumber: usage.lotNumber,
+      actorName: usage.actorName,
+    })),
+  }));
+
+  const topUsed = [...consumptionByProduct.entries()]
+    .map(([productId, quantity]) => ({ productId, productName: names.get(productId) || productId, quantity }))
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 20);
+
+  const outOfStock = products.filter((row) => row.quantity <= 0).map((row) => ({
+    productId: row.id,
+    productName: row.name,
+    quantity: row.quantity,
+    minStock: row.minStock,
+  }));
+  const lowStock = products.filter((row) => row.quantity > 0 && row.quantity <= row.minStock).map((row) => ({
+    productId: row.id,
+    productName: row.name,
+    quantity: row.quantity,
+    minStock: row.minStock,
+  }));
+
+  const soon = new Date();
+  soon.setDate(soon.getDate() + 30);
+  const lots = await StockLot.find({
+    organizationId,
+    warehouse: LAB_WAREHOUSE,
+    productId: { $in: productIds },
+    quantityRemaining: { $gt: 0 },
+    expiresAt: { $ne: null, $lte: soon },
+  }).sort({ expiresAt: 1 });
+  const expiring = lots.map((lot) => ({
+    productId: lot.productId.toString(),
+    productName: names.get(lot.productId.toString()) || '',
+    lotNumber: lot.lotNumber,
+    quantityRemaining: lot.quantityRemaining,
+    expiresAt: lot.expiresAt,
+  }));
+
+  const pendingRequests = await LabConsumableRequest.countDocuments({ organizationId, status: 'pending' });
+
+  return {
+    period: { from, to },
+    totals: {
+      movements: movements.length,
+      consumedUnits: [...consumptionByProduct.values()].reduce((sum, value) => sum + value, 0),
+      examsWithConsumption: exams.length,
+      pendingRequests,
+    },
+    topUsed,
+    consumptionByUser: [...consumptionByUser.entries()].map(([userName, quantity]) => ({ userName, quantity })),
+    byExam: byExam.slice(0, 100),
+    outOfStock,
+    lowStock,
+    expiring,
+    recentMovements: movements.slice(0, 50).map((row) => ({
+      id: row.id,
+      productId: row.productId.toString(),
+      productName: names.get(row.productId.toString()) || '',
+      type: row.type,
+      direction: row.direction,
+      quantity: row.quantity,
+      reason: row.reason || '',
+      sourceType: row.sourceType || '',
+      sourceId: row.sourceId || '',
+      occurredAt: row.occurredAt,
+      quantityBefore: row.quantityBefore,
+      quantityAfter: row.quantityAfter,
+    })),
+  };
 }

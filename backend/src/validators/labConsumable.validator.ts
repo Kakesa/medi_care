@@ -89,3 +89,37 @@ export const listLabMovementsSchema = envelope(empty, z.object({
   productId: objectIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(300).optional(),
 }).optional().default({}));
+
+export const restockRequestSchema = envelope(z.object({
+  reason: z.string().trim().max(500).optional(),
+  lines: z.array(z.object({
+    productId: objectIdSchema,
+    requestedQty: z.number().int().min(1),
+    note: z.string().trim().max(240).optional(),
+  })).min(1),
+}));
+
+export const inventoryRequestSchema = envelope(z.object({
+  reason: z.string().trim().max(500).optional(),
+  lines: z.array(z.object({
+    productId: objectIdSchema,
+    countedQty: z.number().int().min(0),
+    lotId: objectIdSchema.optional(),
+    note: z.string().trim().max(240).optional(),
+  })).min(1),
+}));
+
+export const decideRequestSchema = envelope(z.object({
+  decision: z.enum(['approved', 'rejected']),
+  comment: z.string().trim().max(500).optional(),
+}), empty, paramsId);
+
+export const listRequestsSchema = envelope(empty, z.object({
+  kind: z.enum(['restock', 'inventory']).optional(),
+  status: z.enum(['pending', 'approved', 'rejected', 'applied']).optional(),
+}).optional().default({}));
+
+export const reportsSchema = envelope(empty, z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+}).optional().default({}));

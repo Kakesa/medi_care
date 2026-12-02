@@ -326,38 +326,40 @@ export default function LaborantinWorkspace() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <FlaskConical className="h-6 w-6" />
+      <div className="space-y-5 md:sticky md:top-16 md:z-20 md:-mx-6 md:border-b md:border-border/60 md:bg-background/95 md:px-6 md:pb-4 md:pt-1 md:backdrop-blur">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <FlaskConical className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold leading-tight tracking-tight text-foreground md:text-3xl">Laboratoire</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Choisissez une étape, puis ouvrez le dossier pour saisir ou soumettre le résultat.</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-lg font-bold leading-tight tracking-tight text-foreground md:text-3xl">Laboratoire</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Choisissez une étape, puis ouvrez le dossier pour saisir ou soumettre le résultat.</p>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {queues.map((queue) => {
-          const active = filter === queue.status;
-          return (
-            <button
-              key={queue.status}
-              type="button"
-              onClick={() => { setFilterChosen(true); setFilter(queue.status); }}
-              className={cn(
-                "rounded-2xl border p-3 text-left transition-shadow",
-                tones[queue.status],
-                active ? "shadow-md ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:shadow-sm",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium">{queue.label}</p>
-                <queue.icon className="h-4 w-4 shrink-0" />
-              </div>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{counts[queue.status] ?? 0}</p>
-            </button>
-          );
-        })}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {queues.map((queue) => {
+            const active = filter === queue.status;
+            return (
+              <button
+                key={queue.status}
+                type="button"
+                onClick={() => { setFilterChosen(true); setFilter(queue.status); }}
+                className={cn(
+                  "rounded-2xl border p-3 text-left transition-shadow",
+                  tones[queue.status],
+                  active ? "shadow-md ring-2 ring-primary ring-offset-2 ring-offset-background" : "hover:shadow-sm",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium">{queue.label}</p>
+                  <queue.icon className="h-4 w-4 shrink-0" />
+                </div>
+                <p className="mt-1 text-2xl font-bold tabular-nums">{counts[queue.status] ?? 0}</p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
@@ -397,7 +399,7 @@ export default function LaborantinWorkspace() {
         </Card>
 
         {openExam ? (
-          <Card className="lg:sticky lg:top-20">
+          <Card>
             <CardContent className="space-y-4 p-4">
               <DetailSection title="Examen à réaliser">
                 <div className="flex items-start justify-between gap-3">

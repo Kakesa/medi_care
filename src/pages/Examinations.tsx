@@ -57,7 +57,7 @@ import { billingService } from "@/services/billingService";
 import { formatMoney, type BillingCurrency } from "@/lib/money";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
-import { surgeryService, type SurgicalAct } from "@/services/surgeryService";
+import { surgeryService, type SurgicalAct, type SurgicalCategory } from "@/services/surgeryService";
 import type { Consultation, Exam, Patient, Personnel } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { toast } from "sonner";
@@ -193,6 +193,7 @@ export default function Examinations() {
   const [doctors, setDoctors] = useState<Personnel[]>([]);
   const [tariffs, setTariffs] = useState<CatalogOption[]>([]);
   const [labActs, setLabActs] = useState<SurgicalAct[]>([]);
+  const [examCategoriesList, setExamCategoriesList] = useState<SurgicalCategory[]>([]);
   const [catalogExams, setCatalogExams] = useState<ExamCatalogItem[]>([]);
   const [orgCurrency, setOrgCurrency] = useState("EUR");
   const [charges, setCharges] = useState<PatientChargeRecord[]>([]);
@@ -205,6 +206,16 @@ export default function Examinations() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [addExamOpen, setAddExamOpen] = useState(false);
+  const [savingExam, setSavingExam] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [examCatalogForm, setExamCatalogForm] = useState({
+    name: "",
+    type: "laboratory" as "laboratory" | "imaging",
+    categoryId: "",
+    description: "",
+    unitPrice: "",
+  });
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [selectedExam, setSelectedExam] = useState<Exam | null>(null);
 
@@ -243,9 +254,13 @@ export default function Examinations() {
   const loadPrices = async () => {
     if (!seesPrices) return;
     try {
-      const result = await surgeryService.listActs();
-      setOrgCurrency(result.currency);
-      setLabActs(result.data.filter((act) => act.billingCategory === "LABORATOIRE" || act.billingCategory === "IMAGERIE" || labCategoryNames.has(act.categoryName)));
+      const [actsResult, categories] = await Promise.all([
+        surgeryService.listActs(),
+        canSetPrice ? surgeryService.listCategories() : Promise.resolve([] as SurgicalCategory[]),
+      ]);
+      setOrgCurrency(actsResult.currency);
+      setLabActs(actsResult.data.filter((act) => act.billingCategory === "LABORATOIRE" || act.billingCategory === "IMAGERIE" || labCategoryNames.has(act.categoryName)));
+      if (canSetPrice) setExamCategoriesList(categories);
     } catch (error) {
       toast.error(apiMessage(error));
     }
@@ -547,8 +562,76 @@ export default function Examinations() {
       await loadPrices();
       const result = await chargeService.catalog().catch(() => null);
       if (result) setTariffs(result.items);
+      await reloadCatalog().catch(() => undefined);
     } catch (error) {
       toast.error(apiMessage(error));
+    }
+  };
+
+  const billingForExamType = (type: "laboratory" | "imaging") =>
+    type === "imaging" ? "IMAGERIE" : "LABORATOIRE";
+
+  const categoriesForExamType = examCategoriesList.filter((category) => {
+    const billing = category.billingCategory || "CHIRURGIE";
+    if (examCatalogForm.type === "imaging") return billing === "IMAGERIE";
+    return billing === "LABORATOIRE" || labCategoryNames.has(category.name);
+  });
+
+  const openAddExam = () => {
+    setExamCatalogForm({ name: "", type: "laboratory", categoryId: "", description: "", unitPrice: "" });
+    setNewCategoryName("");
+    setAddExamOpen(true);
+  };
+
+  const addExamCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    try {
+      const created = await surgeryService.createCategory(newCategoryName.trim(), billingForExamType(examCatalogForm.type));
+      setExamCategoriesList((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name, "fr")));
+      setExamCatalogForm((current) => ({ ...current, categoryId: created.id }));
+      setNewCategoryName("");
+      toast.success("Catégorie ajoutée");
+    } catch (error) {
+      toast.error(apiMessage(error));
+    }
+  };
+
+  const saveCatalogExam = async () => {
+    if (!examCatalogForm.name.trim()) {
+      toast.error("Le nom de l'examen est requis");
+      return;
+    }
+    if (!examCatalogForm.categoryId) {
+      toast.error("Choisissez une catégorie");
+      return;
+    }
+    const unitPriceRaw = examCatalogForm.unitPrice.trim();
+    let unitPrice: number | undefined;
+    if (unitPriceRaw) {
+      unitPrice = Number(unitPriceRaw.replace(",", "."));
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        toast.error("Indiquez un prix valide");
+        return;
+      }
+    }
+    setSavingExam(true);
+    try {
+      await surgeryService.createAct({
+        name: examCatalogForm.name.trim(),
+        categoryId: examCatalogForm.categoryId,
+        description: examCatalogForm.description.trim(),
+        ...(unitPrice != null ? { unitPrice } : {}),
+      });
+      toast.success("Examen ajouté au catalogue");
+      setAddExamOpen(false);
+      await loadPrices();
+      await reloadCatalog();
+      const result = await chargeService.catalog().catch(() => null);
+      if (result) setTariffs(result.items);
+    } catch (error) {
+      toast.error(apiMessage(error));
+    } finally {
+      setSavingExam(false);
     }
   };
 
@@ -998,14 +1081,22 @@ export default function Examinations() {
 
         {seesPrices && (
           <TabsContent value="tarifs" className="space-y-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Rechercher un examen"
-                value={tariffSearch}
-                onChange={(event) => setTariffSearch(event.target.value)}
-                className="pl-10"
-              />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Rechercher un examen"
+                  value={tariffSearch}
+                  onChange={(event) => setTariffSearch(event.target.value)}
+                  className="pl-10"
+                />
+              </div>
+              {canSetPrice && (
+                <Button type="button" className="gap-2" onClick={openAddExam}>
+                  <Plus className="h-4 w-4" />
+                  Ajouter un examen
+                </Button>
+              )}
             </div>
             <div className="space-y-2">
               {labActs
@@ -1042,6 +1133,96 @@ export default function Examinations() {
           </TabsContent>
         )}
       </Tabs>
+
+      <Dialog open={addExamOpen} onOpenChange={(open) => { if (!savingExam) setAddExamOpen(open); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ajouter un examen</DialogTitle>
+            <DialogDescription>
+              Créez un examen de laboratoire ou d'imagerie dans le catalogue. Le prix peut être saisi plus tard.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Nom</Label>
+              <Input
+                value={examCatalogForm.name}
+                onChange={(event) => setExamCatalogForm((current) => ({ ...current, name: event.target.value }))}
+                placeholder="Ex. Test de grossesse"
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Type</Label>
+                <Select
+                  value={examCatalogForm.type}
+                  onValueChange={(value) => setExamCatalogForm((current) => ({
+                    ...current,
+                    type: value as "laboratory" | "imaging",
+                    categoryId: "",
+                  }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="laboratory">Laboratoire</SelectItem>
+                    <SelectItem value="imaging">Imagerie</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Prix ({orgCurrency})</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={examCatalogForm.unitPrice}
+                  onChange={(event) => setExamCatalogForm((current) => ({ ...current, unitPrice: event.target.value }))}
+                  placeholder="À renseigner"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Catégorie</Label>
+              <Select
+                value={examCatalogForm.categoryId}
+                onValueChange={(categoryId) => setExamCatalogForm((current) => ({ ...current, categoryId }))}
+              >
+                <SelectTrigger><SelectValue placeholder="Choisir" /></SelectTrigger>
+                <SelectContent>
+                  {categoriesForExamType.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                placeholder="Nouvelle catégorie"
+                value={newCategoryName}
+                onChange={(event) => setNewCategoryName(event.target.value)}
+              />
+              <Button type="button" variant="outline" onClick={() => void addExamCategory()}>
+                Ajouter la catégorie
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <Label>Description</Label>
+              <Textarea
+                value={examCatalogForm.description}
+                onChange={(event) => setExamCatalogForm((current) => ({ ...current, description: event.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={savingExam} onClick={() => setAddExamOpen(false)}>
+              Annuler
+            </Button>
+            <Button type="button" disabled={savingExam} onClick={() => void saveCatalogExam()}>
+              {savingExam ? "Enregistrement..." : "Enregistrer"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Exam details dialog */}
       <Dialog open={!!selectedExam} onOpenChange={() => setSelectedExam(null)}>

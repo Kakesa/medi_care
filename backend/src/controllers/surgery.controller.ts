@@ -10,7 +10,7 @@ export const listCategories = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const createCategory = asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json(await surgeryService.createCategory(auth(req), org(req), req.body.name, req.ip));
+  res.status(201).json(await surgeryService.createCategory(auth(req), org(req), req.body, req.ip));
 });
 
 export const listActs = asyncHandler(async (req: Request, res: Response) => {

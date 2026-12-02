@@ -4,6 +4,7 @@ import type { BillingCurrency } from "@/lib/money";
 export interface SurgicalCategory {
   id: string;
   name: string;
+  billingCategory?: string;
 }
 
 export interface SurgicalAct {
@@ -81,8 +82,11 @@ class SurgeryService {
     return httpClient.get<SurgicalCategory[]>(`${this.basePath}/categories`);
   }
 
-  createCategory(name: string) {
-    return httpClient.post<SurgicalCategory>(`${this.basePath}/categories`, { name });
+  createCategory(name: string, billingCategory?: string) {
+    return httpClient.post<SurgicalCategory>(`${this.basePath}/categories`, {
+      name,
+      ...(billingCategory ? { billingCategory } : {}),
+    });
   }
 
   listActs(params?: Record<string, string>) {

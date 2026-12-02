@@ -43,7 +43,10 @@ export const updateActSchema = envelope(
   paramsId
 );
 export const actParamsSchema = envelope(empty, empty, paramsId);
-export const createCategorySchema = envelope(z.object({ name: z.string().min(1).max(80) }));
+export const createCategorySchema = envelope(z.object({
+  name: z.string().min(1).max(80),
+  billingCategory: z.string().trim().min(1).max(40).optional(),
+}));
 export const priceHistorySchema = envelope(empty, z.object({ actId: objectIdSchema.optional() }).optional().default({}));
 export const statsSchema = envelope(
   empty,

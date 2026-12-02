@@ -118,6 +118,7 @@ export async function ensureSurgicalSeed(actor: AuthContext, organizationId: str
           name: act.name,
           nameKey: actKey,
           description: act.description,
+          billingCategory: stored.billingCategory || category.billingCategory || 'CHIRURGIE',
           active: true,
           createdBy: actor.id,
           updatedBy: actor.id,
@@ -132,25 +133,31 @@ export async function ensureSurgicalSeed(actor: AuthContext, organizationId: str
 export async function listCategories(actor: AuthContext, organizationId: string) {
   await ensureSurgicalSeed(actor, organizationId);
   const rows = await SurgicalCategory.find({ organizationId, active: true }).sort({ name: 1 });
-  return rows.map((row) => ({ id: row.id, name: row.name }));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    billingCategory: row.billingCategory || 'CHIRURGIE',
+  }));
 }
 
 export async function createCategory(
   actor: AuthContext,
   organizationId: string,
-  name: string,
+  input: { name: string; billingCategory?: string },
   ip?: string
 ) {
-  const trimmed = name.trim();
+  const trimmed = input.name.trim();
   const nameKey = surgicalNameKey(trimmed);
   if (await SurgicalCategory.exists({ organizationId, nameKey })) {
     throw new ApiError(409, 'Cette catégorie existe déjà', 'CATEGORY_EXISTS');
   }
+  const billingCategory = (input.billingCategory || 'CHIRURGIE').trim().toUpperCase();
   try {
     const row = await SurgicalCategory.create({
       organizationId,
       name: trimmed,
       nameKey,
+      billingCategory,
       active: true,
       createdBy: actor.id,
     });
@@ -163,9 +170,9 @@ export async function createCategory(
       resourceId: row.id,
       success: true,
       ip,
-      metadata: { name: row.name },
+      metadata: { name: row.name, billingCategory },
     });
-    return { id: row.id, name: row.name };
+    return { id: row.id, name: row.name, billingCategory: row.billingCategory || billingCategory };
   } catch (error) {
     if (duplicateName(error)) throw new ApiError(409, 'Cette catégorie existe déjà', 'CATEGORY_EXISTS');
     throw error;
@@ -243,7 +250,6 @@ export async function createAct(
   input: { name: string; categoryId: string; description?: string; unitPrice?: number; active?: boolean },
   ip?: string
 ) {
-  await categoryOrThrow(actor, organizationId, input.categoryId, ip);
   const category = await categoryOrThrow(actor, organizationId, input.categoryId, ip);
   const name = input.name.trim();
   const nameKey = surgicalNameKey(name);
@@ -253,6 +259,7 @@ export async function createAct(
   if (input.unitPrice != null && actor.role !== ROLES.HOSPITAL_ADMIN) {
     throw new ApiError(403, "Seul l'administrateur peut saisir ou modifier un tarif", 'PRICE_FORBIDDEN');
   }
+  const currency = await organizationCurrency(organizationId);
   const priceMinor = input.unitPrice == null ? undefined : toMinorUnits(input.unitPrice);
   let row;
   try {
@@ -262,6 +269,7 @@ export async function createAct(
       name,
       nameKey,
       description: input.description?.trim() || '',
+      billingCategory: category.billingCategory || 'CHIRURGIE',
       priceMinor,
       currency: priceMinor == null ? undefined : currency,
       active: input.active ?? true,
@@ -299,8 +307,9 @@ export async function updateAct(
   const row = await requireOwned(SurgicalAct, id, organizationId, actor, 'surgical_act', ip);
   const changes: string[] = [];
   if (input.categoryId && String(input.categoryId) !== String(row.categoryId)) {
-    await categoryOrThrow(actor, organizationId, input.categoryId, ip);
+    const category = await categoryOrThrow(actor, organizationId, input.categoryId, ip);
     row.categoryId = input.categoryId as never;
+    row.billingCategory = category.billingCategory || 'CHIRURGIE';
     changes.push('catégorie');
   }
   if (input.name !== undefined) {

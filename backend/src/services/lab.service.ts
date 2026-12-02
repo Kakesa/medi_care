@@ -82,6 +82,18 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
     attachments?: Attachment[];
     versions?: Version[];
     history?: Array<{ at?: Date; userName?: string; action?: string; from?: string; to?: string; comment?: string }>;
+    consumableUsages?: Array<{
+      productId?: { toString(): string };
+      productName?: string;
+      lotId?: { toString(): string };
+      lotNumber?: string;
+      quantity?: number;
+      unit?: string;
+      reason?: string;
+      at?: Date;
+      actorName?: string;
+    }>;
+    consumablesDeductedAt?: Date | null;
   };
   const official = isOfficial(row);
   const draft = canSeeDraft(actor);
@@ -123,6 +135,18 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
       from: entry.from || '',
       to: entry.to || '',
       comment: entry.comment || '',
+    })),
+    consumablesDeductedAt: row.consumablesDeductedAt || undefined,
+    consumableUsages: (row.consumableUsages || []).map((usage) => ({
+      productId: usage.productId?.toString(),
+      productName: usage.productName || '',
+      lotId: usage.lotId?.toString(),
+      lotNumber: usage.lotNumber || '',
+      quantity: usage.quantity || 0,
+      unit: usage.unit || '',
+      reason: usage.reason || '',
+      at: usage.at,
+      actorName: usage.actorName || '',
     })),
     paymentStatus: billing?.paymentStatus || 'unbilled',
     invoiceId: billing?.invoiceId,
@@ -281,6 +305,8 @@ function storedStatus(row: { labStatus?: string | null; status?: string }) {
 export async function startLabExam(actor: AuthContext, organizationId: string, id: string, ip?: string) {
   const row = await loadExam(actor, organizationId, id, ip);
   if (storedStatus(row) !== 'EN_ATTENTE') throw new ApiError(409, 'Cet examen n\'est pas en attente', 'LAB_STATUS');
+  const { consumeForLabExam } = await import('./labConsumable.service.js');
+  await consumeForLabExam(actor, organizationId, row, ip);
   await move(row, actor, 'EN_COURS', 'DEMARRAGE');
   await syncOriginStatus(actor, organizationId, 'exam', row.id, 'pending', 'Examen en cours de réalisation', ip);
   return getLabExam(actor, organizationId, id, ip);

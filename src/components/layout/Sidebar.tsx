@@ -62,6 +62,7 @@ export const allNavigation: { name: string; href: string; icon: typeof LayoutDas
   { name: "Opérations", href: "/dashboard/pharmacy/operations", icon: ClipboardList, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
   { name: "Journal", href: "/dashboard/pharmacy/journal", icon: BookOpen, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
   { name: "Supervision labo", href: "/dashboard/supervision-lab", icon: FlaskConical, roles: ['HOSPITAL_ADMIN'] },
+  { name: "Consommables labo", href: "/dashboard/lab-consommables", icon: Package, roles: ['HOSPITAL_ADMIN', 'LABORANTIN'] },
   { name: "Demandes labo", href: "/dashboard/demandes-lab", icon: FlaskConical, roles: ['RECEPTIONIST'] },
   { name: "Ordonnances", href: "/dashboard/ordonnances", icon: FileText, roles: ['DOCTOR', 'HOSPITAL_ADMIN'] },
   { name: "Ordonnances pharmacie", href: "/dashboard/pharmacie-ordonnances", icon: Pill, roles: ['PHARMACIST'] },

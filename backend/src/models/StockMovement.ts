@@ -5,6 +5,7 @@ export const MOVEMENT_TYPES = [
   'sale',
   'dispense',
   'ward_issue',
+  'lab_consume',
   'sale_return',
   'supplier_return',
   'transfer',

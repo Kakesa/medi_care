@@ -56,6 +56,23 @@ const examSchema = new Schema(
       }],
       default: [],
     },
+    consumableUsages: {
+      type: [{
+        productId: { type: Schema.Types.ObjectId, ref: 'PharmacyProduct', required: true },
+        productName: { type: String, default: '' },
+        lotId: { type: Schema.Types.ObjectId, ref: 'StockLot' },
+        lotNumber: { type: String, default: '' },
+        quantity: { type: Number, required: true, min: 1 },
+        unit: { type: String, default: '' },
+        movementId: { type: Schema.Types.ObjectId, ref: 'StockMovement' },
+        reason: { type: String, default: 'exam' },
+        at: { type: Date, default: Date.now },
+        actorId: { type: Schema.Types.ObjectId, ref: 'User' },
+        actorName: { type: String, default: '' },
+      }],
+      default: [],
+    },
+    consumablesDeductedAt: { type: Date },
   },
   { timestamps: true }
 );

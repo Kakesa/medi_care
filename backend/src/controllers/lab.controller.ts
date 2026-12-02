@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as lab from '../services/lab.service.js';
+import * as labConsumables from '../services/labConsumable.service.js';
 import * as prescriptions from '../services/prescription.service.js';
 
 const org = (req: Request) => req.organizationId!;
@@ -35,6 +36,46 @@ export const rejectLab = asyncHandler(async (req: Request, res: Response) => {
 });
 export const cancelLab = asyncHandler(async (req: Request, res: Response) => {
   res.json(await lab.cancelLabExam(auth(req), org(req), req.params.id, req.ip));
+});
+
+export const labConsumableMeta = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listLabConsumableMeta(auth(req)));
+});
+export const listLabConsumables = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listLabConsumables(auth(req), org(req), req.query as { active?: string; category?: string }));
+});
+export const getLabConsumable = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.getLabConsumable(auth(req), org(req), req.params.id, req.ip));
+});
+export const createLabConsumable = asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json(await labConsumables.createLabConsumable(auth(req), org(req), req.body, req.ip));
+});
+export const updateLabConsumable = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.updateLabConsumable(auth(req), org(req), req.params.id, req.body, req.ip));
+});
+export const receiveLabConsumable = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.receiveLabConsumable(auth(req), org(req), req.params.id, req.body, req.ip));
+});
+export const adjustLabConsumable = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.adjustLabConsumable(auth(req), org(req), req.params.id, req.body, req.ip));
+});
+export const listLabConsumableAlerts = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listLabStockAlerts(auth(req), org(req)));
+});
+export const listLabConsumableMovements = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listLabMovements(auth(req), org(req), req.query as { productId?: string; limit?: number }));
+});
+export const listLabConsumableRecipes = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.listRecipes(auth(req), org(req)));
+});
+export const upsertLabConsumableRecipe = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.upsertRecipe(auth(req), org(req), req.body, req.ip));
+});
+export const setLabConsumableRecipeActive = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.setRecipeActive(auth(req), org(req), req.params.id, req.body.active, req.ip));
+});
+export const reportLabConsumableWaste = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labConsumables.reportLabWaste(auth(req), org(req), req.body, req.ip));
 });
 
 export const listPrescriptions = asyncHandler(async (req: Request, res: Response) => {

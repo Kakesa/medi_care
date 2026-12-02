@@ -129,6 +129,68 @@ class PharmacyService {
     return httpClient.get(`${this.basePath}/dashboard`);
   }
 
+  async getLots(productId?: string): Promise<PharmacyLot[]> {
+    if (productId) return httpClient.get(`${this.basePath}/lots`, { productId });
+    return httpClient.get(`${this.basePath}/lots`);
+  }
+
+  async getSuppliers(): Promise<PharmacySupplier[]> {
+    return httpClient.get(`${this.basePath}/suppliers`);
+  }
+
+  async createSupplier(data: {
+    name: string;
+    contactName?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+  }): Promise<PharmacySupplier> {
+    return httpClient.post(`${this.basePath}/suppliers`, data);
+  }
+
+  async getExpenses(): Promise<PharmacyExpense[]> {
+    return httpClient.get(`${this.basePath}/expenses`);
+  }
+
+  async getMyExpenses(): Promise<PharmacyExpense[]> {
+    return httpClient.get(`${this.basePath}/expenses/mine`);
+  }
+
+  async createExpense(data: {
+    category: string;
+    description: string;
+    amount: number;
+    beneficiary?: string;
+  }): Promise<PharmacyExpense> {
+    return httpClient.post(`${this.basePath}/expenses`, data);
+  }
+
+  async decideExpense(id: string, decision: 'approve' | 'reject'): Promise<PharmacyExpense> {
+    return httpClient.patch(`${this.basePath}/expenses/${id}`, { decision });
+  }
+
+  async payExpense(id: string, paymentMethod: 'cash' | 'card' | 'transfer' | 'other'): Promise<PharmacyExpense> {
+    return httpClient.patch(`${this.basePath}/expenses/${id}/pay`, { paymentMethod });
+  }
+
+  async getBudgets(): Promise<PharmacyBudget[]> {
+    return httpClient.get(`${this.basePath}/budgets`);
+  }
+
+  async saveBudget(data: {
+    periodStart: string;
+    periodEnd: string;
+    department?: string;
+    category: string;
+    amount: number;
+  }): Promise<PharmacyBudget> {
+    return httpClient.post(`${this.basePath}/budgets`, data);
+  }
+
+  async getSales(): Promise<Array<{ id: string; number: string; total: number; kind: string; settlement: string; createdAt?: string }>> {
+    return httpClient.get(`${this.basePath}/sales`);
+  }
+
   async getStockSheet(id: string): Promise<PharmacyStockSheet> {
     return httpClient.get(`${this.basePath}/products/${id}/sheet`);
   }
@@ -204,5 +266,52 @@ export interface PharmacyStockSheet {
     remaining: number;
   }>;
 }
+
+export type PharmacyLot = {
+  id: string;
+  productId: string;
+  lotNumber: string;
+  warehouse: string;
+  supplierName: string;
+  receivedAt?: string;
+  expiresAt?: string;
+  quantityReceived: number;
+  quantityRemaining: number;
+  purchasePrice: number;
+  currency: string;
+  status: string;
+};
+
+export type PharmacySupplier = {
+  id: string;
+  name: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  paymentTerms?: string;
+  leadDays?: number;
+};
+
+export type PharmacyExpense = {
+  id: string;
+  category: string;
+  description: string;
+  amount: number;
+  currency?: string;
+  status: string;
+  beneficiary?: string;
+  createdAt?: string;
+};
+
+export type PharmacyBudget = {
+  id: string;
+  periodStart: string;
+  periodEnd: string;
+  department?: string;
+  category: string;
+  amount: number;
+  currency: string;
+};
 
 export const pharmacyService = new PharmacyService();

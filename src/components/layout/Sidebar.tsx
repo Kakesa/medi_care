@@ -8,16 +8,12 @@ import {
   Stethoscope, 
   FlaskConical, 
   Settings,
-  ChevronLeft,
   ChevronRight,
   LogOut,
   Activity,
   UserPlus,
   Pill,
   Package,
-  ShoppingCart,
-  ClipboardList,
-  BookOpen,
   FileText,
   Scissors,
   Moon,
@@ -57,10 +53,6 @@ export const allNavigation: { name: string; href: string; icon: typeof LayoutDas
   { name: "Comptabilité", href: "/dashboard/accounting", icon: Landmark, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'] },
   { name: "Gestion des lits", href: "/dashboard/beds", icon: BedDouble, roles: ['HOSPITAL_ADMIN', 'RECEPTIONIST'] },
   { name: "Pharmacie", href: "/dashboard/pharmacy", icon: Pill, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
-  { name: "Produits", href: "/dashboard/pharmacy/produits", icon: Package, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
-  { name: "Commandes", href: "/dashboard/pharmacy/commandes", icon: ShoppingCart, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
-  { name: "Opérations", href: "/dashboard/pharmacy/operations", icon: ClipboardList, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
-  { name: "Journal", href: "/dashboard/pharmacy/journal", icon: BookOpen, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'] },
   { name: "Supervision labo", href: "/dashboard/supervision-lab", icon: FlaskConical, roles: ['HOSPITAL_ADMIN'] },
   { name: "Consommables labo", href: "/dashboard/lab-consommables", icon: Package, roles: ['HOSPITAL_ADMIN', 'LABORANTIN'] },
   { name: "Demandes labo", href: "/dashboard/demandes-lab", icon: FlaskConical, roles: ['RECEPTIONIST'] },
@@ -132,7 +124,7 @@ export function Sidebar({ variant = "fixed", onNavigate, collapsed: collapsedPro
         <ul className="space-y-1">
           {navigation.map((item, index) => {
             const isActive = item.href === "/dashboard/pharmacy"
-              ? location.pathname === "/dashboard/pharmacy"
+              ? location.pathname === "/dashboard/pharmacy" || location.pathname.startsWith("/dashboard/pharmacy/")
               : location.pathname === item.href;
             const count = badges[item.href] || 0;
             return (

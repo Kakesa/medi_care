@@ -36,10 +36,6 @@ const shortLabels: Record<string, string> = {
   "/dashboard/accounting": "Compta",
   "/dashboard/beds": "Lits",
   "/dashboard/pharmacy": "Pharmacie",
-  "/dashboard/pharmacy/produits": "Produits",
-  "/dashboard/pharmacy/commandes": "Cmd.",
-  "/dashboard/pharmacy/operations": "Opér.",
-  "/dashboard/pharmacy/journal": "Journal",
   "/dashboard/profile": "Profil",
 };
 
@@ -62,10 +58,6 @@ const primaryOrder = [
   "/dashboard/accounting",
   "/dashboard/beds",
   "/dashboard/pharmacy",
-  "/dashboard/pharmacy/produits",
-  "/dashboard/pharmacy/commandes",
-  "/dashboard/pharmacy/operations",
-  "/dashboard/pharmacy/journal",
   "/dashboard/supervision-lab",
   "/dashboard/lab-consommables",
   "/dashboard/demandes-lab",
@@ -89,7 +81,11 @@ export function MobileTabBar() {
     .filter((item): item is (typeof available)[number] => Boolean(item));
   const tabs = ordered.slice(0, 4);
   const more = ordered.slice(4);
-  const moreActive = more.some((item) => location.pathname === item.href);
+  const isNavActive = (href: string) =>
+    href === "/dashboard/pharmacy"
+      ? location.pathname === "/dashboard/pharmacy" || location.pathname.startsWith("/dashboard/pharmacy/")
+      : location.pathname === href;
+  const moreActive = more.some((item) => isNavActive(item.href));
   const moreCount = more.reduce((sum, item) => sum + (badges[item.href] || 0), 0);
 
   const handleLogout = () => {
@@ -107,7 +103,7 @@ export function MobileTabBar() {
       >
         <div className="flex h-16 items-stretch">
           {tabs.map((item) => {
-            const active = location.pathname === item.href;
+            const active = isNavActive(item.href);
             return (
               <Link
                 key={item.href}
@@ -155,7 +151,7 @@ export function MobileTabBar() {
           {more.length > 0 && (
             <div className="mt-4 grid min-h-0 flex-1 grid-cols-3 gap-3 overflow-y-auto">
               {more.map((item) => {
-                const active = location.pathname === item.href;
+                const active = isNavActive(item.href);
                 return (
                   <Link
                     key={item.href}

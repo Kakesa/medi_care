@@ -161,7 +161,7 @@ export function PharmacyDashboard() {
                 <Link to="/dashboard/pharmacy/produits">Voir les produits</Link>
               </Button>
               <Button asChild size="sm" variant="outline">
-                <Link to="/dashboard/pharmacy/commandes">Commandes</Link>
+                <Link to="/dashboard/pharmacy/approvisionnement">Approvisionnement</Link>
               </Button>
               {canOpenPrescriptions && (
                 <Button asChild size="sm" variant="outline">

@@ -164,16 +164,17 @@ interface PharmacyCatalogProps {
   orderLabel: string;
   onOrder: (product: PharmacyProduct) => void;
   onChanged: () => void;
+  initialCategory?: string;
 }
 
-export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onChanged }: PharmacyCatalogProps) {
+export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onChanged, initialCategory }: PharmacyCatalogProps) {
   const [rows, setRows] = useState<PharmacyProduct[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState(initialCategory || "all");
   const [status, setStatus] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PharmacyProduct | null>(null);
@@ -200,6 +201,13 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
   useEffect(() => {
     void load();
   }, [page, search, category, status]);
+
+  useEffect(() => {
+    if (initialCategory) {
+      setCategory(initialCategory);
+      setPage(1);
+    }
+  }, [initialCategory]);
 
   const openCreate = () => {
     setEditing(null);

@@ -347,8 +347,8 @@ export default function Pharmacy() {
         </Button>
       </div>
 
-      <div className="flex min-h-[70vh] gap-0 overflow-hidden rounded-2xl border border-border/70 bg-card lg:min-h-[calc(100vh-8rem)]">
-        <aside className="hidden w-72 shrink-0 border-r border-border/70 bg-muted/20 lg:block">
+      <div className="flex min-h-[70vh] gap-0 overflow-hidden rounded-2xl border border-border/70 bg-card lg:h-[calc(100dvh-8.5rem)] lg:min-h-0">
+        <aside className="sticky top-0 hidden h-full w-72 shrink-0 flex-col self-start overflow-hidden border-r border-border/70 bg-muted/20 lg:flex">
           {asideContent}
         </aside>
 
@@ -372,7 +372,7 @@ export default function Pharmacy() {
           </div>
         )}
 
-        <main className="min-w-0 flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
+        <main className="min-w-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 md:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h1 className="hidden text-3xl font-bold tracking-tight text-foreground lg:block">{heading.title}</h1>

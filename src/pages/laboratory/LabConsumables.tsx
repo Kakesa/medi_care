@@ -32,6 +32,11 @@ const emptyForm = {
   minStock: 10,
   maxStock: 0,
   supplier: "",
+  temperatureMin: "",
+  temperatureMax: "",
+  lightSensitive: false,
+  humidityNote: "",
+  storageInstructions: "",
 };
 
 export default function LabConsumables() {
@@ -59,6 +64,7 @@ export default function LabConsumables() {
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState<LabConsumable | null>(null);
+  const [detailOpen, setDetailOpen] = useState<LabConsumable | null>(null);
   const [recipeOpen, setRecipeOpen] = useState(false);
   const [wasteOpen, setWasteOpen] = useState(false);
   const [restockOpen, setRestockOpen] = useState(false);
@@ -70,7 +76,12 @@ export default function LabConsumables() {
     expiresAt: "",
     supplierName: "",
     receiptDocument: "",
+    requestId: "",
   });
+  const pendingReceptions = useMemo(
+    () => requests.filter((row) => row.kind === "restock" && row.status === "approved"),
+    [requests],
+  );
   const [recipeForm, setRecipeForm] = useState({
     examName: "",
     productId: "",
@@ -126,9 +137,23 @@ export default function LabConsumables() {
   const saveProduct = async () => {
     try {
       await labConsumableService.create({
-        ...form,
+        name: form.name,
+        code: form.code || undefined,
+        category: form.category,
+        description: form.description || undefined,
+        unit: form.unit,
+        usageUnit: form.usageUnit || undefined,
+        supplier: form.supplier || undefined,
         minStock: Number(form.minStock) || 0,
         maxStock: Number(form.maxStock) || 0,
+        conservation: {
+          temperatureMin: form.temperatureMin === "" ? null : Number(form.temperatureMin),
+          temperatureMax: form.temperatureMax === "" ? null : Number(form.temperatureMax),
+          temperatureUnit: "C",
+          lightSensitive: form.lightSensitive,
+          humidityNote: form.humidityNote || undefined,
+          storageInstructions: form.storageInstructions || undefined,
+        },
       });
       setFormOpen(false);
       setForm(emptyForm);
@@ -136,6 +161,15 @@ export default function LabConsumables() {
       await load();
     } catch (error) {
       toast({ variant: "destructive", title: "Création impossible", description: apiMessage(error) });
+    }
+  };
+
+  const openDetail = async (item: LabConsumable) => {
+    try {
+      const detail = await labConsumableService.get(item.id);
+      setDetailOpen(detail);
+    } catch (error) {
+      toast({ variant: "destructive", title: "Détail indisponible", description: apiMessage(error) });
     }
   };
 
@@ -148,9 +182,10 @@ export default function LabConsumables() {
         expiresAt: receive.expiresAt || undefined,
         supplierName: receive.supplierName || undefined,
         receiptDocument: receive.receiptDocument || undefined,
+        requestId: receive.requestId || undefined,
       });
       setReceiveOpen(null);
-      toast({ title: "Réception enregistrée" });
+      toast({ title: receive.requestId ? "Réception liée à la commande" : "Réception enregistrée" });
       await load();
     } catch (error) {
       toast({ variant: "destructive", title: "Réception refusée", description: apiMessage(error) });
@@ -300,6 +335,15 @@ export default function LabConsumables() {
                       {" · "}{item.quantity} {item.unit}
                       {" · seuil "}{item.minStock}
                     </p>
+                    {item.conservation && (item.conservation.temperatureMin != null || item.conservation.temperatureMax != null || item.conservation.lightSensitive) && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Conservation
+                        {item.conservation.temperatureMin != null || item.conservation.temperatureMax != null
+                          ? ` · ${item.conservation.temperatureMin ?? "?"}–${item.conservation.temperatureMax ?? "?"}°${item.conservation.temperatureUnit || "C"}`
+                          : ""}
+                        {item.conservation.lightSensitive ? " · photosensible" : ""}
+                      </p>
+                    )}
                     {item.lots && item.lots.length > 0 && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         Lots : {item.lots.map((lot) => `${lot.lotNumber} (${lot.quantityRemaining})`).join(", ")}
@@ -310,19 +354,27 @@ export default function LabConsumables() {
                     <Badge variant={item.quantity <= 0 ? "destructive" : item.quantity <= item.minStock ? "secondary" : "default"}>
                       {item.status}
                     </Badge>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void openDetail(item)}>
+                      Détail
+                    </Button>
                     {permissions.canReceive && (
                       <Button
                         type="button"
                         size="sm"
                         variant="secondary"
                         onClick={() => {
+                          const linked = pendingReceptions.find((req) =>
+                            req.lines.some((line) => line.productId === item.id),
+                          );
+                          const requested = linked?.lines.find((line) => line.productId === item.id)?.requestedQty;
                           setReceiveOpen(item);
                           setReceive({
-                            quantity: 100,
+                            quantity: requested || 100,
                             lotNumber: "",
                             expiresAt: "",
                             supplierName: item.supplier || "",
                             receiptDocument: "",
+                            requestId: linked?.id || "",
                           });
                         }}
                       >
@@ -339,13 +391,40 @@ export default function LabConsumables() {
             {alerts.length === 0 ? (
               <Card><CardContent className="py-10 text-center text-muted-foreground">Aucune alerte.</CardContent></Card>
             ) : alerts.map((alert, index) => (
-              <Card key={`${alert.productId}-${alert.type}-${index}`}>
-                <CardContent className="flex items-start gap-3 p-4">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-600" />
-                  <div>
-                    <p className="font-medium">{alert.productName}</p>
-                    <p className="text-sm text-muted-foreground">{alert.message}</p>
+              <Card key={`${alert.productId}-${alert.type}-${alert.requestId || ""}-${index}`}>
+                <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className={`mt-0.5 h-4 w-4 ${alert.type === "reception_pending" ? "text-sky-600" : "text-amber-600"}`} />
+                    <div>
+                      <p className="font-medium">{alert.productName}</p>
+                      <p className="text-sm text-muted-foreground">{alert.message}</p>
+                      <p className="mt-1 text-xs uppercase tracking-wide text-muted-foreground">{alert.type}</p>
+                    </div>
                   </div>
+                  {permissions.canReceive && alert.type === "reception_pending" && alert.productId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const item = items.find((row) => row.id === alert.productId);
+                        if (!item) return;
+                        const linked = pendingReceptions.find((req) => req.id === alert.requestId);
+                        const requested = linked?.lines.find((line) => line.productId === item.id)?.requestedQty;
+                        setReceiveOpen(item);
+                        setReceive({
+                          quantity: requested || 100,
+                          lotNumber: "",
+                          expiresAt: "",
+                          supplierName: item.supplier || "",
+                          receiptDocument: "",
+                          requestId: alert.requestId || "",
+                        });
+                      }}
+                    >
+                      Réceptionner
+                    </Button>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -432,6 +511,31 @@ export default function LabConsumables() {
                     </CardContent>
                   </Card>
                   <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">
+                        Consommation par lot ({report.totals.lotsConsumed ?? report.consumptionByLot?.length ?? 0})
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                      {!report.consumptionByLot?.length ? (
+                        <p className="text-muted-foreground">Aucune consommation par lot sur la période.</p>
+                      ) : report.consumptionByLot.map((row) => (
+                        <div key={`${row.productId}-${row.lotId || row.lotNumber}`} className="rounded-md border p-2">
+                          <p className="font-medium">{row.productName} · lot {row.lotNumber}</p>
+                          <p className="text-muted-foreground">
+                            Consommé {row.quantity}
+                            {" · "}{row.movementCount} mouvement(s)
+                            {" · "}{row.examCount} examen(s)
+                            {row.quantityRemaining != null ? ` · reste ${row.quantityRemaining}` : ""}
+                            {row.byReason?.length
+                              ? ` · ${row.byReason.map((r) => `${r.reason} ${r.quantity}`).join(", ")}`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+                  <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-base">Lots bientôt périmés</CardTitle></CardHeader>
                     <CardContent className="space-y-1 text-sm">
                       {report.expiring.length === 0 ? <p className="text-muted-foreground">Aucun.</p> : report.expiring.map((row) => (
@@ -439,6 +543,13 @@ export default function LabConsumables() {
                       ))}
                     </CardContent>
                   </Card>
+                  {(report.totals.receptionPending ?? 0) > 0 && (
+                    <Card>
+                      <CardContent className="p-4 text-sm text-muted-foreground">
+                        {report.totals.receptionPending} réception(s) fournisseur en attente après approbation.
+                      </CardContent>
+                    </Card>
+                  )}
                 </>
               )}
             </TabsContent>
@@ -454,6 +565,7 @@ export default function LabConsumables() {
                     <p className="font-medium">{row.productName}</p>
                     <p className="text-muted-foreground">
                       {row.type} · {row.direction === "in" ? "+" : "−"}{row.quantity} {row.unit}
+                      {row.lotNumber ? ` · lot ${row.lotNumber}` : ""}
                       {row.reason ? ` · ${row.reason}` : ""}
                     </p>
                   </div>
@@ -493,6 +605,20 @@ export default function LabConsumables() {
               <div><Label>Stock max</Label><Input type="number" value={form.maxStock} onChange={(e) => setForm({ ...form, maxStock: Number(e.target.value) })} /></div>
             </div>
             <div><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label>T° min (°C)</Label><Input type="number" value={form.temperatureMin} onChange={(e) => setForm({ ...form, temperatureMin: e.target.value })} placeholder="2" /></div>
+              <div><Label>T° max (°C)</Label><Input type="number" value={form.temperatureMax} onChange={(e) => setForm({ ...form, temperatureMax: e.target.value })} placeholder="8" /></div>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.lightSensitive}
+                onChange={(e) => setForm({ ...form, lightSensitive: e.target.checked })}
+              />
+              Photosensible
+            </label>
+            <div><Label>Humidité / remarque</Label><Input value={form.humidityNote} onChange={(e) => setForm({ ...form, humidityNote: e.target.value })} /></div>
+            <div><Label>Instructions de conservation</Label><Textarea value={form.storageInstructions} onChange={(e) => setForm({ ...form, storageInstructions: e.target.value })} placeholder="Conserver au réfrigérateur, ne pas congeler…" /></div>
           </div>
           <DialogFooter>
             <Button type="button" onClick={() => void saveProduct()}>Enregistrer</Button>
@@ -500,10 +626,103 @@ export default function LabConsumables() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={Boolean(detailOpen)} onOpenChange={(open) => !open && setDetailOpen(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{detailOpen?.name}</DialogTitle></DialogHeader>
+          {detailOpen && (
+            <div className="space-y-4 text-sm">
+              <div>
+                <p className="text-muted-foreground">
+                  {detailOpen.category}
+                  {detailOpen.code ? ` · ${detailOpen.code}` : ""}
+                  {" · "}{detailOpen.quantity} {detailOpen.unit}
+                </p>
+                {detailOpen.description && <p className="mt-1">{detailOpen.description}</p>}
+              </div>
+              <div className="rounded-md border p-3">
+                <p className="mb-1 font-medium">Conservation</p>
+                <p className="text-muted-foreground">
+                  {(detailOpen.conservation?.temperatureMin != null || detailOpen.conservation?.temperatureMax != null)
+                    ? `${detailOpen.conservation?.temperatureMin ?? "?"}–${detailOpen.conservation?.temperatureMax ?? "?"}°${detailOpen.conservation?.temperatureUnit || "C"}`
+                    : "Température non renseignée"}
+                  {detailOpen.conservation?.lightSensitive ? " · photosensible" : ""}
+                </p>
+                {detailOpen.conservation?.humidityNote && (
+                  <p className="text-muted-foreground">Humidité : {detailOpen.conservation.humidityNote}</p>
+                )}
+                {detailOpen.conservation?.storageInstructions && (
+                  <p className="mt-1">{detailOpen.conservation.storageInstructions}</p>
+                )}
+              </div>
+              <div>
+                <p className="mb-2 font-medium">Historique catalogue</p>
+                {!detailOpen.catalogHistory?.length ? (
+                  <p className="text-muted-foreground">Aucun historique.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {detailOpen.catalogHistory.map((entry, index) => (
+                      <div key={`${entry.at}-${entry.action}-${index}`} className="rounded-md border p-2">
+                        <p className="font-medium">{entry.action} · {entry.userName || "—"}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {entry.at ? new Date(entry.at).toLocaleString("fr-FR") : ""}
+                          {entry.detail ? ` · ${entry.detail}` : ""}
+                        </p>
+                        {entry.changes?.length > 0 && (
+                          <ul className="mt-1 list-disc pl-4 text-xs text-muted-foreground">
+                            {entry.changes.map((change) => (
+                              <li key={`${change.field}-${index}`}>
+                                {change.field}: {JSON.stringify(change.from)} → {JSON.stringify(change.to)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={Boolean(receiveOpen)} onOpenChange={(open) => !open && setReceiveOpen(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Réception — {receiveOpen?.name}</DialogTitle></DialogHeader>
           <div className="grid gap-3">
+            {pendingReceptions.filter((req) => req.lines.some((line) => line.productId === receiveOpen?.id)).length > 0 && (
+              <div>
+                <Label>Commande fournisseur (réappro approuvé)</Label>
+                <Select
+                  value={receive.requestId || "none"}
+                  onValueChange={(value) => {
+                    if (value === "none") {
+                      setReceive({ ...receive, requestId: "" });
+                      return;
+                    }
+                    const linked = pendingReceptions.find((req) => req.id === value);
+                    const qty = linked?.lines.find((line) => line.productId === receiveOpen?.id)?.requestedQty;
+                    setReceive({
+                      ...receive,
+                      requestId: value,
+                      quantity: qty || receive.quantity,
+                    });
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="Aucune" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sans lier une commande</SelectItem>
+                    {pendingReceptions
+                      .filter((req) => req.lines.some((line) => line.productId === receiveOpen?.id))
+                      .map((req) => (
+                        <SelectItem key={req.id} value={req.id}>
+                          {req.submittedByName} · {req.lines.find((line) => line.productId === receiveOpen?.id)?.requestedQty} {req.lines[0]?.unit}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div><Label>Quantité</Label><Input type="number" value={receive.quantity} onChange={(e) => setReceive({ ...receive, quantity: Number(e.target.value) })} /></div>
             <div><Label>N° de lot</Label><Input value={receive.lotNumber} onChange={(e) => setReceive({ ...receive, lotNumber: e.target.value })} /></div>
             <div><Label>Péremption</Label><Input type="date" value={receive.expiresAt} onChange={(e) => setReceive({ ...receive, expiresAt: e.target.value })} /></div>

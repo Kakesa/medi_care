@@ -15,6 +15,15 @@ export const listLabConsumablesSchema = envelope(empty, z.object({
   category: z.string().trim().max(80).optional(),
 }).optional().default({}));
 
+const conservationSchema = z.object({
+  temperatureMin: z.number().optional(),
+  temperatureMax: z.number().optional(),
+  temperatureUnit: z.enum(['C', 'F']).optional(),
+  lightSensitive: z.boolean().optional(),
+  humidityNote: z.string().trim().max(160).optional(),
+  storageInstructions: z.string().trim().max(500).optional(),
+}).optional();
+
 export const createLabConsumableSchema = envelope(z.object({
   name: z.string().trim().min(2).max(160),
   code: z.string().trim().max(40).optional(),
@@ -27,6 +36,7 @@ export const createLabConsumableSchema = envelope(z.object({
   alertStock: z.number().int().min(0).optional(),
   supplier: z.string().trim().max(120).optional(),
   active: z.boolean().optional(),
+  conservation: conservationSchema,
 }));
 
 export const updateLabConsumableSchema = envelope(z.object({
@@ -41,6 +51,7 @@ export const updateLabConsumableSchema = envelope(z.object({
   alertStock: z.number().int().min(0).optional(),
   supplier: z.string().trim().max(120).optional(),
   active: z.boolean().optional(),
+  conservation: conservationSchema,
 }), empty, paramsId);
 
 export const receiveLabConsumableSchema = envelope(z.object({
@@ -51,6 +62,8 @@ export const receiveLabConsumableSchema = envelope(z.object({
   receiptDocument: z.string().trim().max(120).optional(),
   purchasePrice: z.number().min(0).optional(),
   reason: z.string().trim().max(240).optional(),
+  /** Demande de réappro approuvée à clôturer après réception. */
+  requestId: objectIdSchema.optional(),
 }), empty, paramsId);
 
 export const adjustLabConsumableSchema = envelope(z.object({

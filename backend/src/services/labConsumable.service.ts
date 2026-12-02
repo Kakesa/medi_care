@@ -41,6 +41,80 @@ function labProductFilter(organizationId: string, extra: Record<string, unknown>
   };
 }
 
+type ConservationInput = {
+  temperatureMin?: number | null;
+  temperatureMax?: number | null;
+  temperatureUnit?: 'C' | 'F';
+  lightSensitive?: boolean;
+  humidityNote?: string;
+  storageInstructions?: string;
+};
+
+type CatalogHistoryEntry = {
+  at?: Date;
+  userId?: { toString(): string } | string;
+  userName?: string;
+  action: string;
+  detail?: string;
+  changes?: Array<{ field: string; from?: unknown; to?: unknown }>;
+};
+
+function conservationDto(row?: ConservationInput | null) {
+  if (!row) {
+    return {
+      temperatureMin: null as number | null,
+      temperatureMax: null as number | null,
+      temperatureUnit: 'C' as const,
+      lightSensitive: false,
+      humidityNote: '',
+      storageInstructions: '',
+    };
+  }
+  return {
+    temperatureMin: row.temperatureMin ?? null,
+    temperatureMax: row.temperatureMax ?? null,
+    temperatureUnit: row.temperatureUnit === 'F' ? 'F' as const : 'C' as const,
+    lightSensitive: Boolean(row.lightSensitive),
+    humidityNote: row.humidityNote || '',
+    storageInstructions: row.storageInstructions || '',
+  };
+}
+
+function normalizeConservation(input?: ConservationInput | null) {
+  if (!input) return undefined;
+  const next = {
+    temperatureMin: input.temperatureMin == null ? undefined : Number(input.temperatureMin),
+    temperatureMax: input.temperatureMax == null ? undefined : Number(input.temperatureMax),
+    temperatureUnit: (input.temperatureUnit === 'F' ? 'F' : 'C') as 'C' | 'F',
+    lightSensitive: Boolean(input.lightSensitive),
+    humidityNote: input.humidityNote?.trim() || '',
+    storageInstructions: input.storageInstructions?.trim() || '',
+  };
+  if (
+    next.temperatureMin != null
+    && next.temperatureMax != null
+    && next.temperatureMin > next.temperatureMax
+  ) {
+    throw new ApiError(400, 'Plage de température invalide', 'VALIDATION_ERROR');
+  }
+  return next;
+}
+
+function catalogHistoryDto(entries?: CatalogHistoryEntry[]) {
+  return (entries || []).slice(-50).reverse().map((entry) => ({
+    at: entry.at,
+    userId: typeof entry.userId === 'string' ? entry.userId : entry.userId?.toString(),
+    userName: entry.userName || '',
+    action: entry.action,
+    detail: entry.detail || '',
+    changes: (entry.changes || []).map((change) => ({
+      field: change.field,
+      from: change.from ?? null,
+      to: change.to ?? null,
+    })),
+  }));
+}
+
 function productDto(row: {
   id: string;
   name: string;
@@ -57,9 +131,11 @@ function productDto(row: {
   active?: boolean;
   status: string;
   supplier?: string;
+  conservation?: ConservationInput | null;
+  catalogHistory?: CatalogHistoryEntry[];
   createdAt?: Date;
   updatedAt?: Date;
-}, options?: { includeCosts?: boolean; purchasePrice?: number; price?: number }) {
+}, options?: { includeCosts?: boolean; purchasePrice?: number; price?: number; includeHistory?: boolean }) {
   return {
     id: row.id,
     name: row.name,
@@ -77,8 +153,10 @@ function productDto(row: {
     status: row.status,
     supplier: row.supplier || '',
     warehouse: LAB_WAREHOUSE,
+    conservation: conservationDto(row.conservation),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    ...(options?.includeHistory ? { catalogHistory: catalogHistoryDto(row.catalogHistory) } : {}),
     ...(options?.includeCosts
       ? { purchasePrice: options.purchasePrice ?? 0, price: options.price ?? 0 }
       : {}),
@@ -226,6 +304,7 @@ export async function getLabConsumable(actor: AuthContext, organizationId: strin
   return {
     ...productDto(row, {
       includeCosts,
+      includeHistory: true,
       purchasePrice: includeCosts ? row.purchasePrice : undefined,
       price: includeCosts ? row.price : undefined,
     }),
@@ -258,11 +337,19 @@ export async function createLabConsumable(
     alertStock?: number;
     supplier?: string;
     active?: boolean;
+    conservation?: ConservationInput;
   },
   ip?: string,
 ) {
   assertPerm(actor, LAB_CONSUMABLE_PERMISSIONS.MANAGE);
   const currency = await organizationCurrency(organizationId);
+  const name = await actorLabel(actor);
+  const conservation = normalizeConservation(input.conservation) || {
+    temperatureUnit: 'C' as const,
+    lightSensitive: false,
+    humidityNote: '',
+    storageInstructions: '',
+  };
   const row = await PharmacyProduct.create({
     organizationId,
     name: input.name.trim(),
@@ -286,6 +373,15 @@ export async function createLabConsumable(
     supplier: input.supplier?.trim() || '',
     active: input.active !== false,
     status: 'out_of_stock',
+    conservation,
+    catalogHistory: [{
+      at: new Date(),
+      userId: actor.id,
+      userName: name,
+      action: 'CREATED',
+      detail: 'Création du consommable',
+      changes: [],
+    }],
   });
   await recordAudit({
     actorId: actor.id,
@@ -297,7 +393,7 @@ export async function createLabConsumable(
     success: true,
     ip,
   });
-  return productDto(row, { includeCosts: true, purchasePrice: 0, price: 0 });
+  return productDto(row, { includeCosts: true, includeHistory: true, purchasePrice: 0, price: 0 });
 }
 
 export async function updateLabConsumable(
@@ -316,6 +412,7 @@ export async function updateLabConsumable(
     alertStock: number;
     supplier: string;
     active: boolean;
+    conservation: ConservationInput;
   }>,
   ip?: string,
 ) {
@@ -324,17 +421,85 @@ export async function updateLabConsumable(
   if (row.kind !== 'consumable' || row.location !== LAB_WAREHOUSE) {
     throw new ApiError(404, 'Consommable introuvable', 'NOT_FOUND');
   }
-  if (input.name != null) row.name = input.name.trim();
-  if (input.code != null) row.sku = input.code.trim().toUpperCase();
-  if (input.category != null) row.category = input.category.trim();
-  if (input.description != null) row.description = input.description.trim();
-  if (input.unit != null) row.unit = input.unit.trim();
-  if (input.usageUnit != null) row.saleUnit = input.usageUnit.trim();
-  if (input.minStock != null) row.minStock = input.minStock;
-  if (input.maxStock != null) row.maxStock = input.maxStock;
-  if (input.alertStock != null) row.alertStock = input.alertStock;
-  if (input.supplier != null) row.supplier = input.supplier.trim();
-  if (input.active != null) row.active = input.active;
+
+  const changes: Array<{ field: string; from: unknown; to: unknown }> = [];
+  const track = (field: string, from: unknown, to: unknown) => {
+    if (JSON.stringify(from ?? null) !== JSON.stringify(to ?? null)) {
+      changes.push({ field, from: from ?? null, to: to ?? null });
+    }
+  };
+
+  if (input.name != null) {
+    track('name', row.name, input.name.trim());
+    row.name = input.name.trim();
+  }
+  if (input.code != null) {
+    const next = input.code.trim().toUpperCase();
+    track('code', row.sku || '', next);
+    row.sku = next;
+  }
+  if (input.category != null) {
+    track('category', row.category, input.category.trim());
+    row.category = input.category.trim();
+  }
+  if (input.description != null) {
+    track('description', row.description || '', input.description.trim());
+    row.description = input.description.trim();
+  }
+  if (input.unit != null) {
+    track('unit', row.unit, input.unit.trim());
+    row.unit = input.unit.trim();
+  }
+  if (input.usageUnit != null) {
+    track('usageUnit', row.saleUnit || '', input.usageUnit.trim());
+    row.saleUnit = input.usageUnit.trim();
+  }
+  if (input.minStock != null) {
+    track('minStock', row.minStock, input.minStock);
+    row.minStock = input.minStock;
+  }
+  if (input.maxStock != null) {
+    track('maxStock', row.maxStock || 0, input.maxStock);
+    row.maxStock = input.maxStock;
+  }
+  if (input.alertStock != null) {
+    track('alertStock', row.alertStock || 0, input.alertStock);
+    row.alertStock = input.alertStock;
+  }
+  if (input.supplier != null) {
+    track('supplier', row.supplier || '', input.supplier.trim());
+    row.supplier = input.supplier.trim();
+  }
+  if (input.active != null) {
+    track('active', row.active !== false, input.active);
+    row.active = input.active;
+  }
+  if (input.conservation != null) {
+    const next = normalizeConservation(input.conservation)!;
+    track('conservation', conservationDto(row.conservation as ConservationInput), conservationDto(next));
+    row.conservation = next as typeof row.conservation;
+  }
+
+  if (changes.length) {
+    const name = await actorLabel(actor);
+    const action = input.active === false
+      ? 'DEACTIVATED'
+      : input.active === true && changes.some((c) => c.field === 'active')
+        ? 'ACTIVATED'
+        : 'UPDATED';
+    row.catalogHistory = [
+      ...(row.catalogHistory || []),
+      {
+        at: new Date(),
+        userId: actor.id as never,
+        userName: name,
+        action,
+        detail: changes.map((c) => c.field).join(', '),
+        changes,
+      },
+    ] as typeof row.catalogHistory;
+  }
+
   await row.save();
   await recordAudit({
     actorId: actor.id,
@@ -345,8 +510,14 @@ export async function updateLabConsumable(
     resourceId: row.id,
     success: true,
     ip,
+    metadata: { fields: changes.map((c) => c.field) },
   });
-  return productDto(row, { includeCosts: true, purchasePrice: row.purchasePrice, price: row.price });
+  return productDto(row, {
+    includeCosts: true,
+    includeHistory: true,
+    purchasePrice: row.purchasePrice,
+    price: row.price,
+  });
 }
 
 export async function receiveLabConsumable(
@@ -361,6 +532,7 @@ export async function receiveLabConsumable(
     receiptDocument?: string;
     purchasePrice?: number;
     reason?: string;
+    requestId?: string;
   },
   ip?: string,
 ) {
@@ -369,6 +541,29 @@ export async function receiveLabConsumable(
   if (row.kind !== 'consumable' || row.location !== LAB_WAREHOUSE || row.active === false) {
     throw new ApiError(404, 'Consommable introuvable', 'NOT_FOUND');
   }
+
+  let linkedRequest: InstanceType<typeof LabConsumableRequest> | null = null;
+  if (input.requestId) {
+    linkedRequest = await requireOwned(
+      LabConsumableRequest,
+      input.requestId,
+      organizationId,
+      actor,
+      'lab_consumable_request',
+      ip,
+    );
+    if (linkedRequest.kind !== 'restock') {
+      throw new ApiError(400, 'Seule une demande de réapprovisionnement peut être liée', 'VALIDATION_ERROR');
+    }
+    if (linkedRequest.status !== 'approved') {
+      throw new ApiError(409, 'La demande doit être approuvée avant réception', 'REQUEST_NOT_APPROVED');
+    }
+    const coversProduct = linkedRequest.lines.some((line) => line.productId.toString() === row.id);
+    if (!coversProduct) {
+      throw new ApiError(400, 'Ce consommable n\'appartient pas à la demande liée', 'VALIDATION_ERROR');
+    }
+  }
+
   const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
   if (expiresAt && Number.isNaN(expiresAt.getTime())) {
     throw new ApiError(400, 'Date de péremption invalide', 'VALIDATION_ERROR');
@@ -387,13 +582,44 @@ export async function receiveLabConsumable(
     supplierName: input.supplierName?.trim() || row.supplier || '',
     receiptDocument: input.receiptDocument?.trim() || '',
     purchasePrice: input.purchasePrice ?? row.purchasePrice ?? 0,
-    reason: input.reason?.trim() || 'Réception consommable laboratoire',
-    sourceType: 'lab_receipt',
-    sourceId: row.id,
+    reason: input.reason?.trim()
+      || (linkedRequest ? `Réception commande fournisseur (${linkedRequest.id})` : 'Réception consommable laboratoire'),
+    sourceType: linkedRequest ? 'lab_restock_receipt' : 'lab_receipt',
+    sourceId: linkedRequest?.id || row.id,
     idempotencyKey: `lab-recv:${row.id}:${input.lotNumber.trim()}:${input.quantity}:${input.receiptDocument || ''}:${Date.now()}`,
   }, ip);
+
+  if (linkedRequest) {
+    const name = await actorLabel(actor);
+    linkedRequest.status = 'applied';
+    linkedRequest.decidedBy = linkedRequest.decidedBy || (actor.id as never);
+    linkedRequest.decidedByName = linkedRequest.decidedByName || name;
+    linkedRequest.decidedAt = linkedRequest.decidedAt || new Date();
+    linkedRequest.decisionComment = [
+      linkedRequest.decisionComment || '',
+      `Réception lot ${input.lotNumber.trim()} × ${input.quantity} par ${name}`,
+    ].filter(Boolean).join(' · ');
+    linkedRequest.appliedMovementIds = [
+      ...(linkedRequest.appliedMovementIds || []),
+      result.movement.id as never,
+    ];
+    await linkedRequest.save();
+    await recordAudit({
+      actorId: actor.id,
+      actorRole: actor.role,
+      organizationId,
+      action: 'LAB_RESTOCK_RECEIVED',
+      resourceType: 'lab_consumable_request',
+      resourceId: linkedRequest.id,
+      success: true,
+      ip,
+      metadata: { productId: row.id, quantity: input.quantity, lotNumber: input.lotNumber.trim() },
+    });
+  }
+
   return {
     ...result,
+    request: linkedRequest ? requestDto(linkedRequest) : undefined,
     product: await getLabConsumable(actor, organizationId, id, ip),
   };
 }
@@ -485,6 +711,24 @@ export async function listLabStockAlerts(actor: AuthContext, organizationId: str
         : `Réapprovisionnement en attente (${request.submittedByName})`,
     });
   }
+
+  /** Commandes fournisseur validées : stock pas encore entré. */
+  const awaitingReceipt = await LabConsumableRequest.find({
+    organizationId,
+    kind: 'restock',
+    status: 'approved',
+  }).limit(50);
+  for (const request of awaitingReceipt) {
+    for (const line of request.lines) {
+      alerts.push({
+        type: 'reception_pending',
+        productId: line.productId?.toString() || '',
+        productName: line.productName || 'Consommable',
+        requestId: request.id,
+        message: `Réception en attente : ${line.requestedQty || 0} ${line.unit || ''} (commande approuvée)`.trim(),
+      });
+    }
+  }
   return alerts;
 }
 
@@ -496,11 +740,17 @@ export async function listLabMovements(actor: AuthContext, organizationId: strin
   if (query?.productId) filter.productId = query.productId;
   const rows = await StockMovement.find(filter).sort({ occurredAt: -1 }).limit(Math.min(query?.limit || 100, 300));
   const names = new Map(products.map((row) => [row.id, row.name]));
+  const lotIds = [...new Set(rows.map((row) => row.lotId?.toString()).filter(Boolean))] as string[];
+  const lots = lotIds.length
+    ? await StockLot.find({ _id: { $in: lotIds }, organizationId }).select('lotNumber')
+    : [];
+  const lotNumbers = new Map(lots.map((lot) => [lot.id, lot.lotNumber]));
   return rows.map((row) => ({
     id: row.id,
     productId: row.productId.toString(),
     productName: names.get(row.productId.toString()) || '',
     lotId: row.lotId?.toString(),
+    lotNumber: row.lotId ? lotNumbers.get(row.lotId.toString()) || '' : '',
     type: row.type,
     direction: row.direction,
     quantity: row.quantity,
@@ -1107,6 +1357,82 @@ export async function labConsumableReports(
   }));
 
   const pendingRequests = await LabConsumableRequest.countDocuments({ organizationId, status: 'pending' });
+  const receptionPending = await LabConsumableRequest.countDocuments({
+    organizationId,
+    kind: 'restock',
+    status: 'approved',
+  });
+
+  const lotIds = [...new Set(
+    movements.map((row) => row.lotId?.toString()).filter(Boolean),
+  )] as string[];
+  const lotsById = new Map(
+    (lotIds.length
+      ? await StockLot.find({ _id: { $in: lotIds }, organizationId })
+      : []
+    ).map((lot) => [lot.id, lot]),
+  );
+
+  type LotAgg = {
+    productId: string;
+    productName: string;
+    lotId: string;
+    lotNumber: string;
+    quantity: number;
+    movementCount: number;
+    examIds: Set<string>;
+    reasons: Map<string, number>;
+    remaining: number | null;
+    expiresAt: Date | null;
+    status: string;
+  };
+  const byLot = new Map<string, LotAgg>();
+  for (const movement of movements) {
+    if (movement.type !== 'lab_consume' && movement.type !== 'loss') continue;
+    const lotId = movement.lotId?.toString() || 'unknown';
+    const lot = lotsById.get(lotId);
+    const key = `${movement.productId.toString()}:${lotId}`;
+    let entry = byLot.get(key);
+    if (!entry) {
+      entry = {
+        productId: movement.productId.toString(),
+        productName: names.get(movement.productId.toString()) || '',
+        lotId,
+        lotNumber: lot?.lotNumber || (lotId === 'unknown' ? 'Sans lot' : lotId),
+        quantity: 0,
+        movementCount: 0,
+        examIds: new Set(),
+        reasons: new Map(),
+        remaining: lot?.quantityRemaining ?? null,
+        expiresAt: lot?.expiresAt ?? null,
+        status: lot?.status || 'unknown',
+      };
+      byLot.set(key, entry);
+    }
+    entry.quantity += movement.quantity;
+    entry.movementCount += 1;
+    if (movement.sourceType === 'lab_exam' && movement.sourceId) {
+      entry.examIds.add(movement.sourceId);
+    }
+    const reasonKey = movement.type === 'loss' ? 'perte' : 'examen';
+    entry.reasons.set(reasonKey, (entry.reasons.get(reasonKey) || 0) + movement.quantity);
+  }
+
+  const consumptionByLot = [...byLot.values()]
+    .map((entry) => ({
+      productId: entry.productId,
+      productName: entry.productName,
+      lotId: entry.lotId === 'unknown' ? undefined : entry.lotId,
+      lotNumber: entry.lotNumber,
+      quantity: entry.quantity,
+      movementCount: entry.movementCount,
+      examCount: entry.examIds.size,
+      byReason: [...entry.reasons.entries()].map(([reason, quantity]) => ({ reason, quantity })),
+      quantityRemaining: entry.remaining,
+      expiresAt: entry.expiresAt || undefined,
+      lotStatus: entry.status,
+    }))
+    .sort((a, b) => b.quantity - a.quantity);
 
   return {
     period: { from, to },
@@ -1115,26 +1441,34 @@ export async function labConsumableReports(
       consumedUnits: [...consumptionByProduct.values()].reduce((sum, value) => sum + value, 0),
       examsWithConsumption: exams.length,
       pendingRequests,
+      receptionPending,
+      lotsConsumed: consumptionByLot.length,
     },
     topUsed,
     consumptionByUser: [...consumptionByUser.entries()].map(([userName, quantity]) => ({ userName, quantity })),
+    consumptionByLot: consumptionByLot.slice(0, 100),
     byExam: byExam.slice(0, 100),
     outOfStock,
     lowStock,
     expiring,
-    recentMovements: movements.slice(0, 50).map((row) => ({
-      id: row.id,
-      productId: row.productId.toString(),
-      productName: names.get(row.productId.toString()) || '',
-      type: row.type,
-      direction: row.direction,
-      quantity: row.quantity,
-      reason: row.reason || '',
-      sourceType: row.sourceType || '',
-      sourceId: row.sourceId || '',
-      occurredAt: row.occurredAt,
-      quantityBefore: row.quantityBefore,
-      quantityAfter: row.quantityAfter,
-    })),
+    recentMovements: movements.slice(0, 50).map((row) => {
+      const lot = row.lotId ? lotsById.get(row.lotId.toString()) : undefined;
+      return {
+        id: row.id,
+        productId: row.productId.toString(),
+        productName: names.get(row.productId.toString()) || '',
+        lotId: row.lotId?.toString(),
+        lotNumber: lot?.lotNumber || '',
+        type: row.type,
+        direction: row.direction,
+        quantity: row.quantity,
+        reason: row.reason || '',
+        sourceType: row.sourceType || '',
+        sourceId: row.sourceId || '',
+        occurredAt: row.occurredAt,
+        quantityBefore: row.quantityBefore,
+        quantityAfter: row.quantityAfter,
+      };
+    }),
   };
 }

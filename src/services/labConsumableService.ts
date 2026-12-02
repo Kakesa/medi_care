@@ -1,5 +1,23 @@
 import { httpClient } from './httpClient';
 
+export type LabConservation = {
+  temperatureMin: number | null;
+  temperatureMax: number | null;
+  temperatureUnit: 'C' | 'F';
+  lightSensitive: boolean;
+  humidityNote: string;
+  storageInstructions: string;
+};
+
+export type LabCatalogHistoryEntry = {
+  at?: string;
+  userId?: string;
+  userName: string;
+  action: string;
+  detail: string;
+  changes: Array<{ field: string; from: unknown; to: unknown }>;
+};
+
 export type LabConsumable = {
   id: string;
   name: string;
@@ -17,6 +35,8 @@ export type LabConsumable = {
   status: string;
   supplier: string;
   warehouse: string;
+  conservation?: LabConservation;
+  catalogHistory?: LabCatalogHistoryEntry[];
   purchasePrice?: number;
   price?: number;
   createdAt?: string;
@@ -54,12 +74,15 @@ export type LabConsumableAlert = {
   productName: string;
   message: string;
   lotNumber?: string;
+  requestId?: string;
 };
 
 export type LabConsumableMovement = {
   id: string;
   productId: string;
   productName: string;
+  lotId?: string;
+  lotNumber?: string;
   type: string;
   direction: string;
   quantity: number;
@@ -111,11 +134,12 @@ class LabConsumableService {
     alertStock?: number;
     supplier?: string;
     active?: boolean;
+    conservation?: Partial<LabConservation>;
   }) {
     return httpClient.post<LabConsumable>('/lab/consumables', data);
   }
 
-  update(id: string, data: Partial<LabConsumable>) {
+  update(id: string, data: Partial<LabConsumable> & { conservation?: Partial<LabConservation> }) {
     return httpClient.patch<LabConsumable>(`/lab/consumables/${id}`, data);
   }
 
@@ -127,8 +151,9 @@ class LabConsumableService {
     receiptDocument?: string;
     purchasePrice?: number;
     reason?: string;
+    requestId?: string;
   }) {
-    return httpClient.post<{ product: LabConsumable }>(`/lab/consumables/${id}/receive`, data);
+    return httpClient.post<{ product: LabConsumable; request?: LabConsumableRequest }>(`/lab/consumables/${id}/receive`, data);
   }
 
   adjust(id: string, data: { quantity: number; direction: 'in' | 'out'; reason: string; lotNumber?: string }) {
@@ -210,9 +235,29 @@ export type LabConsumableRequest = {
 
 export type LabConsumableReport = {
   period: { from: string; to: string };
-  totals: { movements: number; consumedUnits: number; examsWithConsumption: number; pendingRequests: number };
+  totals: {
+    movements: number;
+    consumedUnits: number;
+    examsWithConsumption: number;
+    pendingRequests: number;
+    receptionPending?: number;
+    lotsConsumed?: number;
+  };
   topUsed: Array<{ productId: string; productName: string; quantity: number }>;
   consumptionByUser: Array<{ userName: string; quantity: number }>;
+  consumptionByLot?: Array<{
+    productId: string;
+    productName: string;
+    lotId?: string;
+    lotNumber: string;
+    quantity: number;
+    movementCount: number;
+    examCount: number;
+    byReason: Array<{ reason: string; quantity: number }>;
+    quantityRemaining: number | null;
+    expiresAt?: string;
+    lotStatus: string;
+  }>;
   outOfStock: Array<{ productId: string; productName: string; quantity: number; minStock: number }>;
   lowStock: Array<{ productId: string; productName: string; quantity: number; minStock: number }>;
   expiring: Array<{ productId: string; productName: string; lotNumber: string; quantityRemaining: number; expiresAt?: string }>;

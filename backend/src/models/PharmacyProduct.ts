@@ -35,6 +35,34 @@ const productSchema = new Schema(
     status: { type: String, enum: ['in_stock', 'low_stock', 'out_of_stock'], required: true },
     lastRestocked: { type: Date },
     archivedAt: { type: Date, default: null },
+    /** Paramètres de conservation (consommables labo / réactifs). */
+    conservation: {
+      temperatureMin: { type: Number },
+      temperatureMax: { type: Number },
+      temperatureUnit: { type: String, enum: ['C', 'F'], default: 'C' },
+      lightSensitive: { type: Boolean, default: false },
+      humidityNote: { type: String, trim: true, default: '', maxlength: 160 },
+      storageInstructions: { type: String, trim: true, default: '', maxlength: 500 },
+    },
+    /** Historique des modifications catalogue (consommables labo). */
+    catalogHistory: {
+      type: [{
+        at: { type: Date, default: Date.now },
+        userId: { type: Schema.Types.ObjectId, ref: 'User' },
+        userName: { type: String, default: '' },
+        action: { type: String, required: true, maxlength: 40 },
+        detail: { type: String, default: '', maxlength: 500 },
+        changes: {
+          type: [{
+            field: { type: String, required: true },
+            from: { type: Schema.Types.Mixed },
+            to: { type: Schema.Types.Mixed },
+          }],
+          default: [],
+        },
+      }],
+      default: [],
+    },
   },
   { timestamps: true }
 );

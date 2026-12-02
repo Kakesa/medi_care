@@ -9,12 +9,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
-import { labActionLabel, labOriginLabel, labService, labStatusLabels, type LabExam, type LabStatus } from "@/services/labService";
+import { labActionLabel, labOriginLabel, labService, labStatusLabels, type LabExam, type LabParameterResult, type LabStatus } from "@/services/labService";
 import {
   labConsumableService,
   type LabConsumable,
   type LabConsumableRecipe,
 } from "@/services/labConsumableService";
+import { formatReference, type LabExamProtocol, type LabProtocolParameter } from "@/services/labProtocolService";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const queues: Array<{ status: LabStatus; label: string; icon: LucideIcon }> = [
   { status: "EN_ATTENTE", label: "En attente", icon: Clock },
@@ -81,6 +89,67 @@ function stockBadge(state: StockState) {
   return { label: "Disponible", variant: "default" as const };
 }
 
+function patientSex(exam: LabExam | null): 'all' | 'M' | 'F' {
+  const gender = exam?.patient?.gender?.toLowerCase() || '';
+  if (gender.startsWith('m') || gender === 'homme' || gender === 'male') return 'M';
+  if (gender.startsWith('f') || gender === 'femme' || gender === 'female') return 'F';
+  return 'all';
+}
+
+function patientAgeYears(exam: LabExam | null) {
+  const birth = exam?.patient?.dateOfBirth;
+  if (!birth) return null;
+  const date = new Date(`${birth}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - date.getFullYear();
+  const month = now.getMonth() - date.getMonth();
+  if (month < 0 || (month === 0 && now.getDate() < date.getDate())) age -= 1;
+  return age;
+}
+
+function referencesForPatient(parameter: LabProtocolParameter, exam: LabExam | null) {
+  const sex = patientSex(exam);
+  const age = patientAgeYears(exam);
+  return (parameter.references || []).filter((ref) => {
+    if (ref.sex && ref.sex !== 'all' && sex !== 'all' && ref.sex !== sex) return false;
+    if (age != null) {
+      if (ref.ageMin != null && age < ref.ageMin) return false;
+      if (ref.ageMax != null && age > ref.ageMax) return false;
+    }
+    return Boolean(
+      ref.min != null
+      || ref.max != null
+      || ref.expected
+      || ref.label
+      || ref.sex === 'M'
+      || ref.sex === 'F'
+      || ref.ageMin != null
+      || ref.ageMax != null
+    );
+  });
+}
+
+function buildParameterDraft(protocol: LabExamProtocol | null | undefined, existing?: LabParameterResult[]) {
+  const byKey = new Map((existing || []).map((line) => [line.parameterKey, line]));
+  return (protocol?.parameters || [])
+    .filter((parameter) => parameter.active !== false)
+    .map((parameter) => {
+      const current = byKey.get(parameter.key);
+      const refs = parameter.references || [];
+      const primary = refs.find((ref) => ref.min != null || ref.max != null || ref.expected) || refs[0];
+      return {
+        parameterKey: parameter.key,
+        parameterName: parameter.name,
+        value: current?.value || '',
+        unit: current?.unit || parameter.unit || '',
+        referenceMin: current?.referenceMin ?? primary?.min ?? null,
+        referenceMax: current?.referenceMax ?? primary?.max ?? null,
+        referenceText: current?.referenceText || primary?.expected || '',
+      } satisfies LabParameterResult;
+    });
+}
+
 function DetailSection({ title, children, className }: { title: string; children?: ReactNode; className?: string }) {
   return (
     <section className={cn("space-y-3 rounded-xl border border-border/80 bg-background p-3 sm:p-4", className)}>
@@ -98,6 +167,7 @@ export default function LaborantinWorkspace() {
   const [filterChosen, setFilterChosen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState("");
+  const [parameterValues, setParameterValues] = useState<LabParameterResult[]>([]);
   const [notes, setNotes] = useState("");
   const [files, setFiles] = useState<Array<{ name: string; mimeType: string; data: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -181,13 +251,17 @@ export default function LaborantinWorkspace() {
       });
   }, [openExam, recipes, consumables]);
 
+  const hydrateExam = (exam: LabExam) => {
+    setSelected(exam);
+    setResults(exam.draftResults || "");
+    setNotes(exam.technicalNotes || "");
+    setFiles([]);
+    setParameterValues(buildParameterDraft(exam.protocol, exam.draftParameterResults || exam.parameterResults));
+  };
+
   const open = async (id: string) => {
     try {
-      const exam = await labService.get(id);
-      setSelected(exam);
-      setResults(exam.draftResults || "");
-      setNotes(exam.technicalNotes || "");
-      setFiles([]);
+      hydrateExam(await labService.get(id));
       void loadConsumableContext();
     } catch (error) {
       toast({ variant: "destructive", title: "Dossier indisponible", description: apiMessage(error) });
@@ -197,10 +271,7 @@ export default function LaborantinWorkspace() {
   const run = async (action: () => Promise<LabExam>, title: string) => {
     try {
       const exam = await action();
-      setSelected(exam);
-      setResults(exam.draftResults || "");
-      setNotes(exam.technicalNotes || "");
-      setFiles([]);
+      hydrateExam(exam);
       const next = exam.labStatus === "BROUILLON" ? "EN_COURS" : exam.labStatus;
       if (queues.some((queue) => queue.status === next)) {
         setFilterChosen(true);
@@ -211,6 +282,16 @@ export default function LaborantinWorkspace() {
     } catch (error) {
       toast({ variant: "destructive", title: "Action impossible", description: apiMessage(error) });
     }
+  };
+
+  const submitPayload = () => {
+    const filled = parameterValues.filter((line) => line.value.trim());
+    return {
+      results: results.trim() || undefined,
+      technicalNotes: notes,
+      attachments: files,
+      parameterResults: filled.length ? filled : undefined,
+    };
   };
 
   const activeQueue = queues.find((queue) => queue.status === filter) ?? queues[0];
@@ -339,17 +420,74 @@ export default function LaborantinWorkspace() {
                 {expectedInfo.length > 0 ? (
                   <div className="space-y-1 text-sm">
                     {openExam.category ? <p><span className="text-muted-foreground">Catégorie · </span>{openExam.category}</p> : null}
+                    {openExam.protocol?.description ? (
+                      <p><span className="text-muted-foreground">Protocole · </span>{openExam.protocol.description}</p>
+                    ) : null}
                     {labOriginLabel(openExam) !== "Aucune instruction" ? (
                       <p><span className="text-muted-foreground">Consigne · </span>{labOriginLabel(openExam)}</p>
                     ) : null}
                   </div>
+                ) : openExam.protocol?.description ? (
+                  <p className="text-sm">{openExam.protocol.description}</p>
                 ) : null}
                 {editable.includes(openExam.labStatus) && (
                   <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="lab-results">Résultats</Label>
-                      <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
-                    </div>
+                    {parameterValues.length > 0 ? (
+                      <div className="space-y-3">
+                        {parameterValues.map((line) => {
+                          const parameter = openExam.protocol?.parameters.find((item) => item.key === line.parameterKey);
+                          const refs = parameter ? referencesForPatient(parameter, openExam) : [];
+                          return (
+                            <div key={line.parameterKey} className="space-y-2 rounded-lg border border-border/70 p-3">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <Label htmlFor={`param-${line.parameterKey}`}>{line.parameterName}</Label>
+                                {line.unit ? <span className="text-xs text-muted-foreground">{line.unit}</span> : null}
+                              </div>
+                              {refs.length > 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                  Réf. : {refs.map((ref) => formatReference(ref)).filter(Boolean).join(' · ')}
+                                </p>
+                              ) : null}
+                              {parameter?.resultType === 'choice' || parameter?.resultType === 'qualitative' ? (
+                                <Select
+                                  value={line.value || undefined}
+                                  onValueChange={(value) => setParameterValues((current) => current.map((item) => (
+                                    item.parameterKey === line.parameterKey ? { ...item, value } : item
+                                  )))}
+                                >
+                                  <SelectTrigger id={`param-${line.parameterKey}`}><SelectValue placeholder="Choisir" /></SelectTrigger>
+                                  <SelectContent>
+                                    {(parameter.choices?.length ? parameter.choices : ['Négatif', 'Positif']).map((choice) => (
+                                      <SelectItem key={choice} value={choice}>{choice}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Input
+                                  id={`param-${line.parameterKey}`}
+                                  inputMode={parameter?.resultType === 'numeric' ? 'decimal' : 'text'}
+                                  value={line.value}
+                                  onChange={(event) => setParameterValues((current) => current.map((item) => (
+                                    item.parameterKey === line.parameterKey ? { ...item, value: event.target.value } : item
+                                  )))}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <Label htmlFor="lab-results">Résultats</Label>
+                        <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
+                      </div>
+                    )}
+                    {parameterValues.length > 0 ? (
+                      <div className="space-y-2">
+                        <Label htmlFor="lab-results">Commentaire libre (optionnel)</Label>
+                        <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
+                      </div>
+                    ) : null}
                     <div className="space-y-2">
                       <Label htmlFor="lab-notes">Observations techniques</Label>
                       <Textarea id="lab-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
@@ -363,18 +501,43 @@ export default function LaborantinWorkspace() {
                       }} />
                       {files.map((file) => <p key={file.name} className="text-xs text-muted-foreground">{file.name}</p>)}
                     </div>
-                    <Button onClick={() => run(() => labService.submit(openExam.id, { results, technicalNotes: notes, attachments: files }), "Soumis pour validation")}>Soumettre</Button>
+                    <Button onClick={() => run(() => labService.submit(openExam.id, submitPayload()), "Soumis pour validation")}>Soumettre</Button>
                   </div>
                 )}
                 {openExam.labStatus === "EN_ATTENTE_VALIDATION" && (
-                  <p className="text-sm">Résultat envoyé : {openExam.draftResults || openExam.results || "—"}</p>
+                  <p className="text-sm whitespace-pre-wrap">Résultat envoyé : {openExam.draftResults || openExam.results || "—"}</p>
                 )}
                 {openExam.labStatus === "VALIDE" && (
-                  <p className="text-sm">Résultat officiel : {openExam.results || "—"}</p>
+                  <p className="text-sm whitespace-pre-wrap">Résultat officiel : {openExam.results || "—"}</p>
                 )}
               </DetailSection>
 
-              <DetailSection title="Valeur de référence" className="min-h-[4.5rem]" />
+              <DetailSection title="Valeur de référence" className="min-h-[4.5rem]">
+                {(() => {
+                  const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
+                  const rows = parameters.flatMap((parameter) => {
+                    const refs = referencesForPatient(parameter, openExam);
+                    if (!refs.length) return [];
+                    return [{
+                      key: parameter.key,
+                      name: parameter.name,
+                      unit: parameter.unit,
+                      text: refs.map((ref) => formatReference(ref)).filter(Boolean).join(' · '),
+                    }];
+                  }).filter((row) => row.text);
+                  if (!rows.length) return null;
+                  return (
+                    <div className="space-y-2">
+                      {rows.map((row) => (
+                        <div key={row.key} className="flex flex-col gap-1 rounded-lg border border-border/70 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+                          <span className="font-medium">{row.name}{row.unit ? ` (${row.unit})` : ''}</span>
+                          <span className="text-muted-foreground">{row.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </DetailSection>
 
               <DetailSection title="Stock de matériel consommable de laboratoire">
                 {examMaterials.length === 0 ? (

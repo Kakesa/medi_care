@@ -31,16 +31,30 @@ export const orderLabSchema = envelope(z.object({
   })).min(1).max(20),
 }));
 
+const parameterResult = z.object({
+  parameterKey: z.string().trim().min(1).max(80),
+  parameterName: z.string().trim().min(1).max(160),
+  value: z.string().trim().max(500),
+  unit: z.string().trim().max(40).optional(),
+  referenceMin: z.number().nullable().optional(),
+  referenceMax: z.number().nullable().optional(),
+  referenceText: z.string().trim().max(200).optional(),
+});
+
 export const labDraftSchema = envelope(z.object({
-  results: z.string().trim().min(1).max(8000),
+  results: z.string().trim().max(8000).optional(),
   technicalNotes: z.string().trim().max(4000).optional(),
   attachments: z.array(attachment).max(2).optional(),
+  parameterResults: z.array(parameterResult).max(40).optional(),
+}).refine((body) => Boolean(body.results?.trim()) || Boolean(body.parameterResults?.some((line) => line.value.trim())), {
+  message: 'Le résultat est vide',
 }), empty, paramsId);
 
 export const labSubmitSchema = envelope(z.object({
-  results: z.string().trim().min(1).max(8000).optional(),
+  results: z.string().trim().max(8000).optional(),
   technicalNotes: z.string().trim().max(4000).optional(),
   attachments: z.array(attachment).max(2).optional(),
+  parameterResults: z.array(parameterResult).max(40).optional(),
 }), empty, paramsId);
 
 export const labDecisionSchema = envelope(z.object({

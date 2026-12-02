@@ -110,9 +110,11 @@ export const LAB_EXAM_SEED = [
     { name: 'HIV rapide', description: 'Test rapide de dépistage du VIH.' },
     { name: 'CD4', description: 'Numération des lymphocytes CD4.' },
   ]),
-  lab('Hormonologie', [
+  lab('Immunohématologie', [
     { name: 'Coombs indirect', description: 'Recherche d’anticorps irréguliers.' },
     { name: 'Coombs direct', description: 'Recherche d’anticorps fixés sur les globules rouges.' },
+  ]),
+  lab('Hormonologie', [
     { name: 'Test de grossesse', description: 'Recherche d’une grossesse.' },
     { name: 'Œstrogène', description: 'Dosage des œstrogènes.' },
     { name: 'Progestérone', description: 'Dosage de la progestérone.' },
@@ -135,12 +137,14 @@ export const LAB_EXAM_SEED = [
     { name: 'Hémoculture', description: 'Culture bactérienne du sang.' },
     { name: 'Coproculture', description: 'Culture bactérienne des selles.' },
     { name: 'Culture bactérienne', description: 'Mise en culture d’un prélèvement.' },
+    { name: 'Varicelle', description: 'Recherche ou sérologie de la varicelle.' },
     { name: 'Löwenstein', description: 'Culture sur milieu de Löwenstein.' },
     { name: 'Frottis à frais', description: 'Examen direct d’un frottis frais.' },
     { name: 'Spermogramme', description: 'Analyse du sperme.' },
     { name: 'Test de Hühner', description: 'Étude de la glaire cervicale après un rapport.' },
   ]),
   lab('Histopathologie', [
+    { name: 'Histopathologie', description: 'Examen anatomopathologique.' },
     { name: 'Toxicologie', description: 'Recherche toxicologique.' },
     { name: 'Biopsie', description: 'Examen anatomopathologique d’un prélèvement biopsique.' },
   ]),

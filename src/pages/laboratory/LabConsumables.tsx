@@ -21,6 +21,7 @@ import {
   type LabConsumableReport,
   type LabConsumableRequest,
 } from "@/services/labConsumableService";
+import { formatReference, labProtocolService, type LabExamProtocol } from "@/services/labProtocolService";
 
 const emptyForm = {
   name: "",
@@ -47,6 +48,9 @@ export default function LabConsumables() {
   const [alerts, setAlerts] = useState<LabConsumableAlert[]>([]);
   const [movements, setMovements] = useState<LabConsumableMovement[]>([]);
   const [recipes, setRecipes] = useState<LabConsumableRecipe[]>([]);
+  const [protocols, setProtocols] = useState<LabExamProtocol[]>([]);
+  const [protocolEdit, setProtocolEdit] = useState<LabExamProtocol | null>(null);
+  const [savingProtocol, setSavingProtocol] = useState(false);
   const [requests, setRequests] = useState<LabConsumableRequest[]>([]);
   const [report, setReport] = useState<LabConsumableReport | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
@@ -99,12 +103,13 @@ export default function LabConsumables() {
     setLoading(true);
     try {
       const meta = await labConsumableService.meta();
-      const [list, alertRows, movementRows, recipeRows, requestRows] = await Promise.all([
+      const [list, alertRows, movementRows, recipeRows, requestRows, protocolRows] = await Promise.all([
         labConsumableService.list(),
         labConsumableService.alerts(),
         labConsumableService.movements({ limit: 50 }),
         labConsumableService.recipes(),
         labConsumableService.requests(),
+        labProtocolService.list(),
       ]);
       setCategories(meta.categories);
       setPermissions(meta.permissions);
@@ -112,6 +117,7 @@ export default function LabConsumables() {
       setAlerts(alertRows);
       setMovements(movementRows);
       setRecipes(recipeRows);
+      setProtocols(protocolRows);
       setRequests(requestRows);
       if (meta.permissions.canViewReports) {
         setReport(await labConsumableService.reports());
@@ -252,6 +258,21 @@ export default function LabConsumables() {
     }
   };
 
+  const saveProtocol = async () => {
+    if (!protocolEdit) return;
+    setSavingProtocol(true);
+    try {
+      await labProtocolService.updateParameters(protocolEdit.id, protocolEdit.parameters);
+      setProtocolEdit(null);
+      toast({ title: "Paramètres enregistrés" });
+      await load();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Enregistrement impossible", description: apiMessage(error) });
+    } finally {
+      setSavingProtocol(false);
+    }
+  };
+
   const decideRequest = async (id: string, decision: "approved" | "rejected") => {
     try {
       await labConsumableService.decideRequest(id, {
@@ -316,6 +337,7 @@ export default function LabConsumables() {
             <TabsTrigger value="stock">Stock ({items.length})</TabsTrigger>
             <TabsTrigger value="alerts">Alertes ({alerts.length}{lowCount ? ` · ${lowCount} critiques` : ""})</TabsTrigger>
             <TabsTrigger value="recipes">Associations ({recipes.length})</TabsTrigger>
+            <TabsTrigger value="protocols">Paramètres ({protocols.length})</TabsTrigger>
             <TabsTrigger value="requests">Demandes ({requests.filter((row) => row.status === "pending").length})</TabsTrigger>
             {permissions.canViewReports && <TabsTrigger value="reports">Rapports</TabsTrigger>}
             <TabsTrigger value="movements">Mouvements</TabsTrigger>
@@ -447,6 +469,43 @@ export default function LabConsumables() {
                       </p>
                     );
                   })}
+                </CardContent>
+              </Card>
+            ))}
+          </TabsContent>
+
+          <TabsContent value="protocols" className="mt-4 space-y-2">
+            {protocols.length === 0 ? (
+              <Card><CardContent className="py-10 text-center text-muted-foreground">Aucun paramètre d'examen.</CardContent></Card>
+            ) : Object.entries(
+              protocols.reduce<Record<string, LabExamProtocol[]>>((groups, protocol) => {
+                (groups[protocol.category] ||= []).push(protocol);
+                return groups;
+              }, {}),
+            ).map(([category, rows]) => (
+              <Card key={category}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{category}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {rows.map((protocol) => (
+                    <div key={protocol.id} className="flex flex-col gap-2 rounded-lg border border-border/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="font-medium">{protocol.examName}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {protocol.parameters.length} paramètre(s)
+                          {protocol.parameters.some((parameter) => parameter.references.some((ref) => ref.min != null || ref.max != null || ref.expected))
+                            ? " · valeurs de référence configurées"
+                            : " · sans valeur de référence"}
+                        </p>
+                      </div>
+                      {isAdmin ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setProtocolEdit(structuredClone(protocol))}>
+                          Modifier
+                        </Button>
+                      ) : null}
+                    </div>
+                  ))}
                 </CardContent>
               </Card>
             ))}
@@ -850,6 +909,111 @@ export default function LabConsumables() {
           </div>
           <DialogFooter>
             <Button type="button" onClick={() => void saveInventory()}>Soumettre à l'admin</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!protocolEdit} onOpenChange={(open) => { if (!savingProtocol && !open) setProtocolEdit(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{protocolEdit?.examName}</DialogTitle>
+            <DialogDescription>
+              Ajustez les unités et valeurs de référence. Laissez vides les plages non validées par le laboratoire.
+            </DialogDescription>
+          </DialogHeader>
+          {protocolEdit ? (
+            <div className="space-y-4">
+              {protocolEdit.parameters.map((parameter, parameterIndex) => (
+                <div key={parameter.key} className="space-y-3 rounded-lg border border-border p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label>Paramètre</Label>
+                      <Input value={parameter.name} onChange={(event) => setProtocolEdit({
+                        ...protocolEdit,
+                        parameters: protocolEdit.parameters.map((item, index) => index === parameterIndex ? { ...item, name: event.target.value } : item),
+                      })} />
+                    </div>
+                    <div>
+                      <Label>Unité</Label>
+                      <Input value={parameter.unit} onChange={(event) => setProtocolEdit({
+                        ...protocolEdit,
+                        parameters: protocolEdit.parameters.map((item, index) => index === parameterIndex ? { ...item, unit: event.target.value } : item),
+                      })} />
+                    </div>
+                  </div>
+                  {(parameter.references.length ? parameter.references : [{ sex: 'all', ageMin: null, ageMax: null, min: null, max: null, expected: '', label: '' }]).map((ref, refIndex) => (
+                    <div key={`${parameter.key}-ref-${refIndex}`} className="grid gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-4">
+                      <div className="sm:col-span-4 text-xs text-muted-foreground">
+                        {formatReference(ref) || 'Valeur de référence'}
+                      </div>
+                      <div>
+                        <Label>Min</Label>
+                        <Input
+                          type="number"
+                          step="any"
+                          value={ref.min ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value === '' ? null : Number(event.target.value);
+                            setProtocolEdit({
+                              ...protocolEdit,
+                              parameters: protocolEdit.parameters.map((item, index) => {
+                                if (index !== parameterIndex) return item;
+                                const references = [...(item.references.length ? item.references : [{ sex: 'all' as const, ageMin: null, ageMax: null, min: null, max: null, expected: '', label: '' }])];
+                                references[refIndex] = { ...references[refIndex], min: value };
+                                return { ...item, references };
+                              }),
+                            });
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <Label>Max</Label>
+                        <Input
+                          type="number"
+                          step="any"
+                          value={ref.max ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value === '' ? null : Number(event.target.value);
+                            setProtocolEdit({
+                              ...protocolEdit,
+                              parameters: protocolEdit.parameters.map((item, index) => {
+                                if (index !== parameterIndex) return item;
+                                const references = [...(item.references.length ? item.references : [{ sex: 'all' as const, ageMin: null, ageMax: null, min: null, max: null, expected: '', label: '' }])];
+                                references[refIndex] = { ...references[refIndex], max: value };
+                                return { ...item, references };
+                              }),
+                            });
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label>Attendu / libellé</Label>
+                        <Input
+                          value={ref.expected || ref.label}
+                          onChange={(event) => {
+                            setProtocolEdit({
+                              ...protocolEdit,
+                              parameters: protocolEdit.parameters.map((item, index) => {
+                                if (index !== parameterIndex) return item;
+                                const references = [...(item.references.length ? item.references : [{ sex: 'all' as const, ageMin: null, ageMax: null, min: null, max: null, expected: '', label: '' }])];
+                                references[refIndex] = { ...references[refIndex], expected: event.target.value, label: references[refIndex].label || '' };
+                                return { ...item, references };
+                              }),
+                            });
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={savingProtocol} onClick={() => setProtocolEdit(null)}>Annuler</Button>
+            <Button type="button" disabled={savingProtocol} onClick={() => void saveProtocol()}>
+              {savingProtocol ? "Enregistrement..." : "Enregistrer"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

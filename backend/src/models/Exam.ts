@@ -20,6 +20,30 @@ const examSchema = new Schema(
       enum: ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'],
     },
     draftResults: { type: String, trim: true, default: '' },
+    parameterResults: {
+      type: [{
+        parameterKey: { type: String, required: true, trim: true },
+        parameterName: { type: String, required: true, trim: true },
+        value: { type: String, default: '' },
+        unit: { type: String, default: '' },
+        referenceMin: { type: Number },
+        referenceMax: { type: Number },
+        referenceText: { type: String, default: '' },
+      }],
+      default: [],
+    },
+    draftParameterResults: {
+      type: [{
+        parameterKey: { type: String, required: true, trim: true },
+        parameterName: { type: String, required: true, trim: true },
+        value: { type: String, default: '' },
+        unit: { type: String, default: '' },
+        referenceMin: { type: Number },
+        referenceMax: { type: Number },
+        referenceText: { type: String, default: '' },
+      }],
+      default: [],
+    },
     technicalNotes: { type: String, trim: true, default: '' },
     attachments: {
       type: [{

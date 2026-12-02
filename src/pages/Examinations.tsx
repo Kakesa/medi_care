@@ -174,6 +174,7 @@ const labCategoryNames = new Set([
   "Biochimie",
   "Ionogramme",
   "Sérologie",
+  "Immunohématologie",
   "Hormonologie",
   "Bactériologie",
   "Histopathologie",

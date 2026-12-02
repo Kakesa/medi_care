@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as lab from '../services/lab.service.js';
 import * as labConsumables from '../services/labConsumable.service.js';
+import * as labProtocols from '../services/labExamProtocol.service.js';
 import * as prescriptions from '../services/prescription.service.js';
 
 const org = (req: Request) => req.organizationId!;
@@ -91,6 +92,16 @@ export const decideLabConsumableRequest = asyncHandler(async (req: Request, res:
 });
 export const labConsumableReports = asyncHandler(async (req: Request, res: Response) => {
   res.json(await labConsumables.labConsumableReports(auth(req), org(req), req.query as { from?: string; to?: string }));
+});
+
+export const listLabProtocols = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labProtocols.listLabExamProtocols(auth(req), org(req), req.query as { category?: string; examName?: string }));
+});
+export const upsertLabProtocol = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labProtocols.upsertLabExamProtocol(auth(req), org(req), req.body, req.ip));
+});
+export const updateLabProtocolParameters = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await labProtocols.updateLabExamProtocolParameters(auth(req), org(req), req.params.id, req.body.parameters, req.ip));
 });
 
 export const listPrescriptions = asyncHandler(async (req: Request, res: Response) => {

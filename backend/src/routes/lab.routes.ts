@@ -23,6 +23,11 @@ import {
   wasteLabConsumableSchema,
 } from '../validators/labConsumable.validator.js';
 import { labDecisionSchema, labDraftSchema, labParamsSchema, labSubmitSchema, listLabSchema, orderLabSchema } from '../validators/lab.validator.js';
+import {
+  listLabProtocolsSchema,
+  updateLabProtocolParametersSchema,
+  upsertLabProtocolSchema,
+} from '../validators/labExamProtocol.validator.js';
 
 const router = Router();
 const readers = [ROLES.HOSPITAL_ADMIN, ROLES.LABORANTIN, ROLES.RECEPTIONIST, ROLES.DOCTOR, ROLES.NURSE] as const;
@@ -30,6 +35,11 @@ const consumableReaders = [ROLES.HOSPITAL_ADMIN, ROLES.LABORANTIN] as const;
 const consumableAdmins = [ROLES.HOSPITAL_ADMIN] as const;
 
 router.use(authenticate, requireTenant);
+
+/** Protocoles / valeurs de référence — avant /:id */
+router.get('/protocols', requireRoles(...consumableReaders), validate(listLabProtocolsSchema), lab.listLabProtocols);
+router.post('/protocols', requireRoles(...consumableAdmins), validate(upsertLabProtocolSchema), lab.upsertLabProtocol);
+router.patch('/protocols/:id', requireRoles(...consumableAdmins), validate(updateLabProtocolParametersSchema), lab.updateLabProtocolParameters);
 
 /** Consommables — routes statiques avant /:id */
 router.get('/consumables/meta', requireRoles(...consumableReaders), lab.labConsumableMeta);

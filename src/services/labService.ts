@@ -1,4 +1,5 @@
 import { httpClient } from './httpClient';
+import type { LabExamProtocol } from './labProtocolService';
 
 export type LabStatus =
   | 'EN_ATTENTE'
@@ -16,6 +17,16 @@ export interface LabAttachment {
   data?: string;
 }
 
+export interface LabParameterResult {
+  parameterKey: string;
+  parameterName: string;
+  value: string;
+  unit: string;
+  referenceMin: number | null;
+  referenceMax: number | null;
+  referenceText: string;
+}
+
 export interface LabExam {
   id: string;
   patientId: string;
@@ -29,6 +40,8 @@ export interface LabExam {
   official: boolean;
   results: string;
   draftResults: string;
+  parameterResults?: LabParameterResult[];
+  draftParameterResults?: LabParameterResult[];
   technicalNotes: string;
   attachments: LabAttachment[];
   versions: Array<{
@@ -47,6 +60,7 @@ export interface LabExam {
   invoiceNumber?: string;
   total?: number;
   currency?: string;
+  protocol?: LabExamProtocol | null;
   patient?: {
     firstName: string;
     lastName: string;
@@ -133,11 +147,21 @@ class LabService {
     return httpClient.post<LabExam>(`/lab/${id}/start`, {});
   }
 
-  draft(id: string, data: { results: string; technicalNotes?: string; attachments?: LabAttachment[] }) {
+  draft(id: string, data: {
+    results?: string;
+    technicalNotes?: string;
+    attachments?: LabAttachment[];
+    parameterResults?: LabParameterResult[];
+  }) {
     return httpClient.post<LabExam>(`/lab/${id}/draft`, data);
   }
 
-  submit(id: string, data?: { results?: string; technicalNotes?: string; attachments?: LabAttachment[] }) {
+  submit(id: string, data?: {
+    results?: string;
+    technicalNotes?: string;
+    attachments?: LabAttachment[];
+    parameterResults?: LabParameterResult[];
+  }) {
     return httpClient.post<LabExam>(`/lab/${id}/submit`, data ?? {});
   }
 

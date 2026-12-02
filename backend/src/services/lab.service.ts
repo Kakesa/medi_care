@@ -78,6 +78,24 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
     labStatus?: string | null;
     results?: string | null;
     draftResults?: string | null;
+    parameterResults?: Array<{
+      parameterKey?: string;
+      parameterName?: string;
+      value?: string;
+      unit?: string;
+      referenceMin?: number;
+      referenceMax?: number;
+      referenceText?: string;
+    }>;
+    draftParameterResults?: Array<{
+      parameterKey?: string;
+      parameterName?: string;
+      value?: string;
+      unit?: string;
+      referenceMin?: number;
+      referenceMax?: number;
+      referenceText?: string;
+    }>;
     technicalNotes?: string | null;
     attachments?: Attachment[];
     versions?: Version[];
@@ -97,6 +115,15 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
   };
   const official = isOfficial(row);
   const draft = canSeeDraft(actor);
+  const mapParameterResults = (lines: typeof row.parameterResults) => (lines || []).map((line) => ({
+    parameterKey: line.parameterKey || '',
+    parameterName: line.parameterName || '',
+    value: line.value || '',
+    unit: line.unit || '',
+    referenceMin: line.referenceMin ?? null,
+    referenceMax: line.referenceMax ?? null,
+    referenceText: line.referenceText || '',
+  }));
   return {
     id: row.id,
     patientId: row.patientId.toString(),
@@ -111,6 +138,8 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
     official,
     results: official || draft ? row.results || '' : '',
     draftResults: draft ? row.draftResults || '' : '',
+    parameterResults: official || draft ? mapParameterResults(row.parameterResults) : [],
+    draftParameterResults: draft ? mapParameterResults(row.draftParameterResults) : [],
     technicalNotes: draft ? row.technicalNotes || '' : '',
     attachments: (row.attachments || []).map((file) => ({
       name: file.name,
@@ -191,8 +220,11 @@ export async function getLabExam(actor: AuthContext, organizationId: string, id:
   const row = await loadExam(actor, organizationId, id, ip);
   const patient = await Patient.findById(row.patientId).select('firstName lastName dateOfBirth gender phone allergies');
   const billing = await billingFor(organizationId, [row.id]);
+  const { getLabExamProtocolByExamName } = await import('./labExamProtocol.service.js');
+  const protocol = await getLabExamProtocolByExamName(actor, organizationId, row.name);
   return {
     ...toDto(row, actor, billing.get(row.id), true),
+    protocol,
     patient: patient ? {
       firstName: patient.firstName,
       lastName: patient.lastName,
@@ -312,11 +344,58 @@ export async function startLabExam(actor: AuthContext, organizationId: string, i
   return getLabExam(actor, organizationId, id, ip);
 }
 
+type ParameterResultInput = {
+  parameterKey: string;
+  parameterName: string;
+  value: string;
+  unit?: string;
+  referenceMin?: number | null;
+  referenceMax?: number | null;
+  referenceText?: string;
+};
+
+async function applyResultPayload(
+  row: {
+    draftResults?: string | null;
+    draftParameterResults?: unknown;
+    technicalNotes?: string | null;
+    attachments?: Attachment[];
+  },
+  input: {
+    results?: string;
+    technicalNotes?: string;
+    attachments?: Attachment[];
+    parameterResults?: ParameterResultInput[];
+  },
+) {
+  const { formatParameterResults, normalizeParameterResults } = await import('./labExamProtocol.service.js');
+  const structured = normalizeParameterResults(input.parameterResults);
+  if (structured.length) {
+    row.draftParameterResults = structured as never;
+    const formatted = formatParameterResults(structured);
+    if (formatted) row.draftResults = formatted;
+  }
+  if (input.results?.trim()) {
+    row.draftResults = input.results.trim();
+  }
+  if (input.technicalNotes !== undefined) {
+    row.technicalNotes = input.technicalNotes.trim();
+  }
+  if (input.attachments) {
+    row.attachments = input.attachments.map((file) => ({ name: file.name.trim(), mimeType: file.mimeType, data: file.data }));
+  }
+}
+
 export async function saveLabDraft(
   actor: AuthContext,
   organizationId: string,
   id: string,
-  input: { results: string; technicalNotes?: string; attachments?: Attachment[] },
+  input: {
+    results?: string;
+    technicalNotes?: string;
+    attachments?: Attachment[];
+    parameterResults?: ParameterResultInput[];
+  },
   ip?: string
 ) {
   const row = await loadExam(actor, organizationId, id, ip);
@@ -324,10 +403,13 @@ export async function saveLabDraft(
   if (!row.labStatus || !allowed.includes(row.labStatus)) {
     throw new ApiError(409, 'Les résultats ne peuvent pas être saisis à cette étape', 'LAB_STATUS');
   }
-  row.draftResults = input.results.trim();
-  row.technicalNotes = input.technicalNotes?.trim() || '';
-  if (input.attachments) {
-    row.attachments = input.attachments.map((file) => ({ name: file.name.trim(), mimeType: file.mimeType, data: file.data }));
+  await applyResultPayload(row, input);
+  if (!row.draftResults?.trim() && !(row.draftParameterResults || []).some((line: { value?: string }) => String(line.value || '').trim())) {
+    throw new ApiError(400, 'Le résultat est vide', 'VALIDATION_ERROR');
+  }
+  if (!row.draftResults?.trim() && (row.draftParameterResults || []).length) {
+    const { formatParameterResults } = await import('./labExamProtocol.service.js');
+    row.draftResults = formatParameterResults(row.draftParameterResults as never);
   }
   await move(row, actor, 'BROUILLON', 'BROUILLON');
   return getLabExam(actor, organizationId, id, ip);
@@ -337,7 +419,12 @@ export async function submitLabExam(
   actor: AuthContext,
   organizationId: string,
   id: string,
-  input: { results?: string; technicalNotes?: string; attachments?: Attachment[] } | undefined,
+  input: {
+    results?: string;
+    technicalNotes?: string;
+    attachments?: Attachment[];
+    parameterResults?: ParameterResultInput[];
+  } | undefined,
   ip?: string
 ) {
   const row = await loadExam(actor, organizationId, id, ip);
@@ -345,14 +432,16 @@ export async function submitLabExam(
   if (!row.labStatus || !allowed.includes(row.labStatus)) {
     throw new ApiError(409, 'Les résultats ne peuvent pas être soumis à cette étape', 'LAB_STATUS');
   }
-  if (input?.results?.trim()) {
-    row.draftResults = input.results.trim();
-    row.technicalNotes = input.technicalNotes?.trim() || row.technicalNotes || '';
-    if (input.attachments) {
-      row.attachments = input.attachments.map((file) => ({ name: file.name.trim(), mimeType: file.mimeType, data: file.data }));
-    }
+  if (input) await applyResultPayload(row, {
+    ...input,
+    technicalNotes: input.technicalNotes ?? (row.technicalNotes || ''),
+  });
+  if (!row.draftResults?.trim() && (row.draftParameterResults || []).length) {
+    const { formatParameterResults } = await import('./labExamProtocol.service.js');
+    row.draftResults = formatParameterResults(row.draftParameterResults as never);
   }
   if (!row.draftResults?.trim()) throw new ApiError(400, 'Le résultat est vide', 'VALIDATION_ERROR');
+  row.parameterResults = (row.draftParameterResults || []) as never;
   const name = await actorName(actor);
   const version = (row.versions?.length || 0) + 1;
   row.versions = [...(row.versions || []), {

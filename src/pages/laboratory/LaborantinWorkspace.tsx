@@ -444,109 +444,114 @@ export default function LaborantinWorkspace() {
                 )}
               </DetailSection>
 
-              <DetailSection title="Résultat attendu" className="min-h-[4.5rem]">
-                {(() => {
-                  const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
-                  const expectedRows = parameters
-                    .map((parameter) => ({
-                      key: parameter.key,
-                      name: parameter.name,
-                      expected: expectedValueLabel(parameter),
-                    }))
-                    .filter((row) => row.expected);
-                  const canEdit = editable.includes(openExam.labStatus);
-                  return (
-                    <div className="space-y-3">
-                      {openExam.protocol?.description ? (
-                        <p className="text-sm text-muted-foreground">{openExam.protocol.description}</p>
-                      ) : null}
-                      {expectedRows.map((row) => (
-                        <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
-                          {(parameters.length > 1 || row.name !== openExam.name) ? (
-                            <p className="text-sm font-medium">{row.name}</p>
+              <section className="space-y-3 rounded-xl border border-border/80 bg-background p-3 sm:p-4">
+                <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold tracking-tight text-foreground">Résultat attendu</h3>
+                    {(() => {
+                      const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
+                      const expectedRows = parameters
+                        .map((parameter) => ({
+                          key: parameter.key,
+                          name: parameter.name,
+                          expected: expectedValueLabel(parameter),
+                        }))
+                        .filter((row) => row.expected);
+                      const canEdit = editable.includes(openExam.labStatus);
+                      return (
+                        <div className="space-y-3">
+                          {openExam.protocol?.description ? (
+                            <p className="text-sm text-muted-foreground">{openExam.protocol.description}</p>
                           ) : null}
-                          <p className="font-mono text-base tabular-nums">{row.expected}</p>
-                        </div>
-                      ))}
-                      {canEdit ? (
-                        parameterValues.length > 0 ? (
-                          <div className="space-y-3">
-                            {parameterValues.map((line) => {
-                              const parameter = openExam.protocol?.parameters.find((item) => item.key === line.parameterKey);
-                              return (
-                                <div key={line.parameterKey} className="space-y-2 rounded-lg border border-border/70 p-3">
-                                  <Label htmlFor={`param-${line.parameterKey}`}>{line.parameterName}</Label>
-                                  <div className="flex items-center gap-2">
-                                    {parameter?.resultType === "choice" || parameter?.resultType === "qualitative" ? (
-                                      <Select
-                                        value={line.value || undefined}
-                                        onValueChange={(value) => setParameterValues((current) => current.map((item) => (
-                                          item.parameterKey === line.parameterKey ? { ...item, value } : item
-                                        )))}
-                                      >
-                                        <SelectTrigger id={`param-${line.parameterKey}`}><SelectValue placeholder="Saisir le résultat" /></SelectTrigger>
-                                        <SelectContent>
-                                          {(parameter.choices?.length ? parameter.choices : ["Négatif", "Positif"]).map((choice) => (
-                                            <SelectItem key={choice} value={choice}>{choice}</SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    ) : (
-                                      <Input
-                                        id={`param-${line.parameterKey}`}
-                                        inputMode={parameter?.resultType === "numeric" ? "decimal" : "text"}
-                                        value={line.value}
-                                        onChange={(event) => setParameterValues((current) => current.map((item) => (
-                                          item.parameterKey === line.parameterKey ? { ...item, value: event.target.value } : item
-                                        )))}
-                                        placeholder="Saisir le résultat"
-                                      />
-                                    )}
-                                    {line.unit ? <span className="shrink-0 text-sm text-muted-foreground">{line.unit}</span> : null}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <Label htmlFor="lab-results">Résultat</Label>
-                            <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
-                          </div>
-                        )
-                      ) : (openExam.draftResults || openExam.results) ? (
-                        <p className="text-sm whitespace-pre-wrap">{openExam.draftResults || openExam.results}</p>
-                      ) : null}
-                    </div>
-                  );
-                })()}
-              </DetailSection>
-
-              <DetailSection title="Valeur de référence" className="min-h-[4.5rem]">
-                {(() => {
-                  const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
-                  const rows = parameters
-                    .map((parameter) => ({
-                      key: parameter.key,
-                      name: parameter.name,
-                      reference: referenceValueLabel(parameter, openExam),
-                    }))
-                    .filter((row) => row.reference);
-                  if (!rows.length) return null;
-                  return (
-                    <div className="space-y-2">
-                      {rows.map((row) => (
-                        <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
-                          {(parameters.length > 1 || row.name !== openExam.name) ? (
-                            <p className="text-sm font-medium">{row.name}</p>
+                          {expectedRows.map((row) => (
+                            <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
+                              {(parameters.length > 1 || row.name !== openExam.name) ? (
+                                <p className="text-sm font-medium">{row.name}</p>
+                              ) : null}
+                              <p className="font-mono text-base tabular-nums">{row.expected}</p>
+                            </div>
+                          ))}
+                          {canEdit ? (
+                            parameterValues.length > 0 ? (
+                              <div className="space-y-3">
+                                {parameterValues.map((line) => {
+                                  const parameter = openExam.protocol?.parameters.find((item) => item.key === line.parameterKey);
+                                  return (
+                                    <div key={line.parameterKey} className="space-y-2 rounded-lg border border-border/70 p-3">
+                                      <Label htmlFor={`param-${line.parameterKey}`}>{line.parameterName}</Label>
+                                      <div className="flex items-center gap-2">
+                                        {parameter?.resultType === "choice" || parameter?.resultType === "qualitative" ? (
+                                          <Select
+                                            value={line.value || undefined}
+                                            onValueChange={(value) => setParameterValues((current) => current.map((item) => (
+                                              item.parameterKey === line.parameterKey ? { ...item, value } : item
+                                            )))}
+                                          >
+                                            <SelectTrigger id={`param-${line.parameterKey}`}><SelectValue placeholder="Saisir le résultat" /></SelectTrigger>
+                                            <SelectContent>
+                                              {(parameter.choices?.length ? parameter.choices : ["Négatif", "Positif"]).map((choice) => (
+                                                <SelectItem key={choice} value={choice}>{choice}</SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        ) : (
+                                          <Input
+                                            id={`param-${line.parameterKey}`}
+                                            inputMode={parameter?.resultType === "numeric" ? "decimal" : "text"}
+                                            value={line.value}
+                                            onChange={(event) => setParameterValues((current) => current.map((item) => (
+                                              item.parameterKey === line.parameterKey ? { ...item, value: event.target.value } : item
+                                            )))}
+                                            placeholder="Saisir le résultat"
+                                          />
+                                        )}
+                                        {line.unit ? <span className="shrink-0 text-sm text-muted-foreground">{line.unit}</span> : null}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <Label htmlFor="lab-results">Résultat</Label>
+                                <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
+                              </div>
+                            )
+                          ) : (openExam.draftResults || openExam.results) ? (
+                            <p className="text-sm whitespace-pre-wrap">{openExam.draftResults || openExam.results}</p>
                           ) : null}
-                          <p className="font-mono text-base tabular-nums">{row.reference}</p>
                         </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </DetailSection>
+                      );
+                    })()}
+                  </div>
+                  <div className="min-h-[4.5rem] space-y-3 border-t border-border/60 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                    <h3 className="text-sm font-semibold tracking-tight text-foreground">Valeur de référence</h3>
+                    {(() => {
+                      const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
+                      const rows = parameters
+                        .map((parameter) => ({
+                          key: parameter.key,
+                          name: parameter.name,
+                          reference: referenceValueLabel(parameter, openExam),
+                        }))
+                        .filter((row) => row.reference);
+                      if (!rows.length) return null;
+                      return (
+                        <div className="space-y-2">
+                          {rows.map((row) => (
+                            <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
+                              {(parameters.length > 1 || row.name !== openExam.name) ? (
+                                <p className="text-sm font-medium">{row.name}</p>
+                              ) : null}
+                              <p className="font-mono text-base tabular-nums">{row.reference}</p>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </section>
 
               <DetailSection title="Stock">
                 {examMaterials.length === 0 ? (

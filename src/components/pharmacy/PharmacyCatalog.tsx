@@ -72,6 +72,12 @@ function formatDate(value?: string | null) {
   }).format(date);
 }
 
+function statusTone(status: string) {
+  if (status === "out_of_stock") return "destructive" as const;
+  if (status === "low_stock") return "secondary" as const;
+  return "default" as const;
+}
+
 function printSheet(sheet: PharmacyStockSheet, currency: string) {
   const product = sheet.product;
   const popup = window.open("", "_blank", "noopener,noreferrer,width=960,height=720");
@@ -79,54 +85,85 @@ function printSheet(sheet: PharmacyStockSheet, currency: string) {
     toast.error("Autorisez les fenêtres pour imprimer la fiche");
     return;
   }
+  const lotRows = (sheet.lots || []).map((lot) => `<tr>
+    <td>${escapeHtml(lot.lotNumber)}</td>
+    <td>${escapeHtml(lot.supplierName || "—")}</td>
+    <td class="num">${lot.quantityRemaining}/${lot.quantityReceived}</td>
+    <td>${escapeHtml(formatDate(lot.expiresAt))}</td>
+    <td>${escapeHtml(lot.status)}</td>
+  </tr>`).join("");
   const rows = sheet.lines.map((line) => `<tr>
     <td>${escapeHtml(formatDate(line.date))}</td>
     <td>${escapeHtml(line.reference)}</td>
     <td>${escapeHtml(line.lotNumber)}</td>
     <td>${escapeHtml(line.origin || line.destination)}</td>
-    <td class="num">${line.quantityIn || ""}</td>
+    <td class="num in">${line.quantityIn || ""}</td>
     <td class="num">${line.quantityIn ? escapeHtml(formatMoney(line.unitCost, currency)) : ""}</td>
     <td>${escapeHtml(formatDate(line.expiresAt))}</td>
-    <td class="num">${line.quantityOut || ""}</td>
-    <td class="num">${line.remaining}</td>
+    <td class="num out">${line.quantityOut || ""}</td>
+    <td class="num strong">${line.remaining}</td>
   </tr>`).join("");
   popup.document.write(`<!DOCTYPE html><html lang="fr"><head><title>Fiche de stock — ${escapeHtml(product.name)}</title>
     <style>
       * { box-sizing: border-box; }
-      body { font-family: "Times New Roman", Times, serif; color: #111; margin: 18px; }
-      .sheet { border: 2px solid #111; padding: 14px 16px; }
-      .title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 12px; }
-      .meta { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
-      .meta td { border: 1px solid #333; padding: 5px 8px; vertical-align: top; }
-      .meta .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #444; display: block; }
+      body { font-family: Inter, Arial, sans-serif; color: #0f172a; margin: 20px; background: #fff; }
+      .sheet { border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; }
+      .header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+      .eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #64748b; margin: 0 0 4px; }
+      .title { margin: 0; font-size: 22px; font-weight: 700; }
+      .sub { margin: 6px 0 0; color: #64748b; font-size: 13px; }
+      .badge { display: inline-block; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+      .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+      .metric { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+      .metric .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }
+      .metric .value { margin-top: 4px; font-size: 18px; font-weight: 700; }
+      .meta { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
+      .meta td { border: 1px solid #e2e8f0; padding: 8px 10px; vertical-align: top; }
+      .meta .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; display: block; margin-bottom: 2px; }
       .meta .value { font-weight: 600; font-size: 13px; }
-      table.moves { width: 100%; border-collapse: collapse; font-size: 11px; }
-      table.moves th, table.moves td { border: 1px solid #333; padding: 5px 6px; text-align: left; }
-      table.moves th { background: #f3f3f3; font-size: 10px; text-transform: uppercase; }
+      h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; }
+      table.moves, table.lots { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 14px; }
+      table.moves th, table.moves td, table.lots th, table.lots td { border: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; }
+      table.moves th, table.lots th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
       .num { text-align: right; font-variant-numeric: tabular-nums; }
-      @media print { body { margin: 0; } .sheet { border-width: 1.5px; } }
+      .in { color: #047857; font-weight: 600; }
+      .out { color: #b91c1c; font-weight: 600; }
+      .strong { font-weight: 700; }
+      @media print { body { margin: 0; } .sheet { border: none; border-radius: 0; padding: 0; } }
     </style></head><body>
     <div class="sheet">
-      <h1 class="title">Fiche de stock</h1>
+      <div class="header">
+        <div>
+          <p class="eyebrow">Pharmacie · Fiche de stock</p>
+          <h1 class="title">${escapeHtml(product.name)}</h1>
+          <p class="sub">${escapeHtml([product.genericName, product.dosage, product.form].filter(Boolean).join(" · ") || "Produit pharmaceutique")}</p>
+        </div>
+        <span class="badge">${escapeHtml(statusLabel(product.status))}</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="label">Stock actuel</div><div class="value">${product.quantity} ${escapeHtml(product.unit || "")}</div></div>
+        <div class="metric"><div class="label">Minimum</div><div class="value">${product.minStock}</div></div>
+        <div class="metric"><div class="label">Maximum</div><div class="value">${product.maxStock || "—"}</div></div>
+        <div class="metric"><div class="label">Alerte</div><div class="value">${product.alertStock || product.minStock}</div></div>
+      </div>
       <table class="meta">
         <tr>
-          <td colspan="2"><span class="label">Désignation</span><span class="value">${escapeHtml(product.name)}</span></td>
           <td><span class="label">Code</span><span class="value">${escapeHtml(product.sku || "—")}</span></td>
+          <td><span class="label">Catégorie</span><span class="value">${escapeHtml(product.category || "—")}</span></td>
           <td><span class="label">Emplacement</span><span class="value">${escapeHtml(product.location || "—")}</span></td>
-        </tr>
-        <tr>
-          <td><span class="label">DCI / générique</span><span class="value">${escapeHtml(product.genericName || "—")}</span></td>
-          <td><span class="label">Dosage</span><span class="value">${escapeHtml(product.dosage || "—")}</span></td>
-          <td><span class="label">Conditionnement</span><span class="value">${escapeHtml(product.packaging || "—")}</span></td>
           <td><span class="label">Unité</span><span class="value">${escapeHtml(product.unit || "—")}</span></td>
         </tr>
         <tr>
-          <td><span class="label">Stock actuel</span><span class="value">${product.quantity} ${escapeHtml(product.unit || "")}</span></td>
-          <td><span class="label">Stock minimum</span><span class="value">${product.minStock}</span></td>
-          <td><span class="label">Stock maximum</span><span class="value">${product.maxStock || "—"}</span></td>
-          <td><span class="label">Seuil d'alerte</span><span class="value">${product.alertStock || product.minStock}</span></td>
+          <td><span class="label">Conditionnement</span><span class="value">${escapeHtml(product.packaging || "—")}</span></td>
+          <td><span class="label">Fournisseur</span><span class="value">${escapeHtml(product.supplier || "—")}</span></td>
+          <td><span class="label">Prix d'achat</span><span class="value">${escapeHtml(formatMoney(product.purchasePrice || 0, currency))}</span></td>
+          <td><span class="label">Prix de vente</span><span class="value">${escapeHtml(formatMoney(product.price || 0, currency))}</span></td>
         </tr>
       </table>
+      <h2>Lots disponibles</h2>
+      <table class="lots"><thead><tr><th>N° lot</th><th>Fournisseur</th><th>Reste / reçu</th><th>Péremption</th><th>Statut</th></tr></thead>
+      <tbody>${lotRows || "<tr><td colspan='5'>Aucun lot</td></tr>"}</tbody></table>
+      <h2>Mouvements</h2>
       <table class="moves"><thead><tr>
         <th>Date</th><th>Référence</th><th>N° lot</th><th>Provenance / destination</th>
         <th>Entrée</th><th>Prix de revient</th><th>Péremption</th><th>Sortie</th><th>Reste</th>
@@ -510,100 +547,189 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
       </Dialog>
 
       <Dialog open={Boolean(sheet)} onOpenChange={(open) => { if (!open) setSheet(null); }}>
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>Fiche de stock</DialogTitle>
-            <DialogDescription>
-              Fiche numérique inspirée de la fiche physique — mouvements, lots et seuils du produit.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-h-[92vh] max-w-6xl gap-0 overflow-hidden p-0">
           {sheet && (
-            <div className="max-h-[70vh] space-y-3 overflow-auto rounded-md border-2 border-foreground/20 bg-[#fcfbf7] p-4 dark:bg-card">
-              <p className="text-center text-sm font-bold uppercase tracking-[0.14em]">Fiche de stock</p>
-              <div className="grid gap-0 overflow-hidden rounded-sm border border-foreground/25 text-sm sm:grid-cols-4">
-                <div className="border-b border-foreground/20 p-2 sm:col-span-2 sm:border-r">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Désignation</p>
-                  <p className="font-semibold">{sheet.product.name}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Code</p>
-                  <p className="font-medium">{sheet.product.sku || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Emplacement</p>
-                  <p className="font-medium">{sheet.product.location || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">DCI / générique</p>
-                  <p className="font-medium">{sheet.product.genericName || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Dosage</p>
-                  <p className="font-medium">{sheet.product.dosage || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Conditionnement</p>
-                  <p className="font-medium">{sheet.product.packaging || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Unité</p>
-                  <p className="font-medium">{sheet.product.unit || "—"}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r sm:border-b-0">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Stock actuel</p>
-                  <p className="font-semibold">{sheet.product.quantity} {sheet.product.unit}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r sm:border-b-0">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Stock minimum</p>
-                  <p className="font-medium">{sheet.product.minStock}</p>
-                </div>
-                <div className="border-b border-foreground/20 p-2 sm:border-r sm:border-b-0">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Stock maximum</p>
-                  <p className="font-medium">{sheet.product.maxStock || "—"}</p>
-                </div>
-                <div className="p-2">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Seuil d’alerte</p>
-                  <p className="font-medium">{sheet.product.alertStock || sheet.product.minStock}</p>
+            <>
+              <div className="border-b border-border/70 bg-gradient-to-br from-primary/[0.08] via-background to-background px-5 py-5 sm:px-6">
+                <DialogHeader className="space-y-3 text-left">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
+                        Pharmacie · Fiche de stock
+                      </p>
+                      <DialogTitle className="text-2xl font-semibold tracking-tight">
+                        {sheet.product.name}
+                      </DialogTitle>
+                      <DialogDescription className="text-sm">
+                        {[sheet.product.genericName, sheet.product.dosage, sheet.product.form]
+                          .filter(Boolean)
+                          .join(" · ") || "Identité, lots et historique des mouvements"}
+                      </DialogDescription>
+                    </div>
+                    <Badge variant={statusTone(sheet.product.status)} className="shrink-0">
+                      {statusLabel(sheet.product.status)}
+                    </Badge>
+                  </div>
+                </DialogHeader>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: "Stock actuel", value: `${sheet.product.quantity} ${sheet.product.unit}`, tone: "primary" },
+                    { label: "Minimum", value: String(sheet.product.minStock), tone: "muted" },
+                    { label: "Maximum", value: sheet.product.maxStock ? String(sheet.product.maxStock) : "—", tone: "muted" },
+                    { label: "Seuil d’alerte", value: String(sheet.product.alertStock || sheet.product.minStock), tone: "warning" },
+                  ].map((metric) => (
+                    <div
+                      key={metric.label}
+                      className={cn(
+                        "rounded-2xl border px-4 py-3",
+                        metric.tone === "primary" && "border-primary/20 bg-background/90",
+                        metric.tone === "warning" && "border-warning/30 bg-warning/5",
+                        metric.tone === "muted" && "border-border/70 bg-background/80",
+                      )}
+                    >
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight">{metric.value}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Référence</TableHead>
-                    <TableHead>N° lot</TableHead>
-                    <TableHead>Provenance / destination</TableHead>
-                    <TableHead className="text-right">Entrée</TableHead>
-                    <TableHead className="text-right">Prix de revient</TableHead>
-                    <TableHead>Péremption</TableHead>
-                    <TableHead className="text-right">Sortie</TableHead>
-                    <TableHead className="text-right">Reste</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sheet.lines.length === 0 && <TableRow><TableCell colSpan={9}>Aucun mouvement.</TableCell></TableRow>}
-                  {sheet.lines.map((line, index) => (
-                    <TableRow key={`${line.reference}-${index}`}>
-                      <TableCell>{formatDate(line.date)}</TableCell>
-                      <TableCell className="max-w-[8rem] truncate">{line.reference}</TableCell>
-                      <TableCell>{line.lotNumber || "—"}</TableCell>
-                      <TableCell>{line.origin || line.destination || "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{line.quantityIn || ""}</TableCell>
-                      <TableCell className="text-right tabular-nums">{line.quantityIn ? formatMoney(line.unitCost, currency) : ""}</TableCell>
-                      <TableCell>{formatDate(line.expiresAt)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{line.quantityOut || ""}</TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{line.remaining}</TableCell>
-                    </TableRow>
+              <div className="max-h-[calc(92vh-14rem)] space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: "Code", value: sheet.product.sku || "—", icon: FileText },
+                    { label: "Catégorie", value: sheet.product.category || "—", icon: Package },
+                    { label: "Emplacement", value: sheet.product.location || "—", icon: MapPin },
+                    { label: "Conditionnement", value: sheet.product.packaging || "—", icon: Package },
+                    { label: "Unité", value: sheet.product.unit || "—" },
+                    { label: "Fournisseur", value: sheet.product.supplier || "—" },
+                    { label: "Prix d’achat", value: formatMoney(sheet.product.purchasePrice || 0, currency) },
+                    { label: "Prix de vente", value: formatMoney(sheet.product.price || 0, currency) },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-xl border border-border/70 bg-card px-3.5 py-3">
+                      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+                        {item.icon ? <item.icon className="h-3.5 w-3.5" /> : null}
+                        {item.label}
+                      </div>
+                      <p className="mt-1 truncate text-sm font-medium">{item.value}</p>
+                    </div>
                   ))}
-                </TableBody>
-              </Table>
-            </div>
+                </section>
+
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold tracking-tight">Lots disponibles</h3>
+                    <span className="text-xs text-muted-foreground">{sheet.lots?.length || 0} lot(s)</span>
+                  </div>
+                  {!sheet.lots?.length ? (
+                    <div className="rounded-2xl border border-dashed border-border/80 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+                      Aucun lot enregistré pour ce produit.
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {sheet.lots.map((lot) => (
+                        <div key={lot.id} className="rounded-2xl border border-border/70 bg-card p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="font-medium">Lot {lot.lotNumber}</p>
+                              <p className="mt-0.5 text-sm text-muted-foreground">
+                                {lot.supplierName || "Fournisseur non précisé"}
+                              </p>
+                            </div>
+                            <Badge variant={lot.status === "expired" || lot.status === "blocked" ? "destructive" : "secondary"}>
+                              {lot.status}
+                            </Badge>
+                          </div>
+                          <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                            <div className="rounded-xl bg-muted/40 px-3 py-2">
+                              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Reste</p>
+                              <p className="font-semibold tabular-nums">{lot.quantityRemaining}/{lot.quantityReceived}</p>
+                            </div>
+                            <div className="rounded-xl bg-muted/40 px-3 py-2">
+                              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Péremption</p>
+                              <p className="font-semibold">{formatDate(lot.expiresAt) || "—"}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold tracking-tight">Historique des mouvements</h3>
+                    <span className="text-xs text-muted-foreground">{sheet.lines.length} ligne(s)</span>
+                  </div>
+                  <div className="overflow-hidden rounded-2xl border border-border/70">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                          <TableHead>Date</TableHead>
+                          <TableHead>Référence</TableHead>
+                          <TableHead>N° lot</TableHead>
+                          <TableHead>Provenance / destination</TableHead>
+                          <TableHead className="text-right">Entrée</TableHead>
+                          <TableHead className="text-right">Prix de revient</TableHead>
+                          <TableHead>Péremption</TableHead>
+                          <TableHead className="text-right">Sortie</TableHead>
+                          <TableHead className="text-right">Reste</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {sheet.lines.length === 0 && (
+                          <TableRow>
+                            <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
+                              Aucun mouvement enregistré.
+                            </TableCell>
+                          </TableRow>
+                        )}
+                        {sheet.lines.map((line, index) => (
+                          <TableRow key={`${line.reference}-${index}`}>
+                            <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(line.date)}</TableCell>
+                            <TableCell className="max-w-[9rem] truncate font-medium">{line.reference}</TableCell>
+                            <TableCell>{line.lotNumber || "—"}</TableCell>
+                            <TableCell className="max-w-[12rem] truncate text-muted-foreground">
+                              {line.origin || line.destination || "—"}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {line.quantityIn ? (
+                                <span className="inline-flex items-center justify-end gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                                  <ArrowDownLeft className="h-3.5 w-3.5" />
+                                  {line.quantityIn}
+                                </span>
+                              ) : ""}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums text-muted-foreground">
+                              {line.quantityIn ? formatMoney(line.unitCost, currency) : ""}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">{formatDate(line.expiresAt) || "—"}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {line.quantityOut ? (
+                                <span className="inline-flex items-center justify-end gap-1 font-semibold text-rose-600 dark:text-rose-400">
+                                  <ArrowUpRight className="h-3.5 w-3.5" />
+                                  {line.quantityOut}
+                                </span>
+                              ) : ""}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums">{line.remaining}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </section>
+              </div>
+
+              <DialogFooter className="border-t border-border/70 bg-background px-5 py-4 sm:px-6">
+                <Button variant="outline" onClick={() => setSheet(null)}>Fermer</Button>
+                <Button onClick={() => printSheet(sheet, currency)}>
+                  <Printer className="mr-2 h-4 w-4" /> Imprimer
+                </Button>
+              </DialogFooter>
+            </>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSheet(null)}>Fermer</Button>
-            {sheet && <Button onClick={() => printSheet(sheet, currency)}>Imprimer</Button>}
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

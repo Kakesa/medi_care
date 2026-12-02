@@ -140,7 +140,7 @@ function toDto(source: object, actor: AuthContext, billing?: { paymentStatus: st
     draftResults: draft ? row.draftResults || '' : '',
     parameterResults: official || draft ? mapParameterResults(row.parameterResults) : [],
     draftParameterResults: draft ? mapParameterResults(row.draftParameterResults) : [],
-    technicalNotes: draft ? row.technicalNotes || '' : '',
+    technicalNotes: official || draft ? row.technicalNotes || '' : '',
     attachments: (row.attachments || []).map((file) => ({
       name: file.name,
       mimeType: file.mimeType,

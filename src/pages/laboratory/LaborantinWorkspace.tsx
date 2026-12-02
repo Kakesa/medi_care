@@ -15,7 +15,7 @@ import {
   type LabConsumable,
   type LabConsumableRecipe,
 } from "@/services/labConsumableService";
-import { formatReference, type LabExamProtocol, type LabProtocolParameter } from "@/services/labProtocolService";
+import { type LabExamProtocol, type LabProtocolParameter } from "@/services/labProtocolService";
 import {
   Select,
   SelectContent,
@@ -128,6 +128,31 @@ function referencesForPatient(parameter: LabProtocolParameter, exam: LabExam | n
       || ref.ageMax != null
     );
   });
+}
+
+function withUnit(value: string, unit: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return unit ? `${trimmed} ${unit}` : trimmed;
+}
+
+function expectedValueLabel(parameter: LabProtocolParameter) {
+  if (parameter.expectedResult?.trim()) return withUnit(parameter.expectedResult.trim(), parameter.unit || "");
+  const expectedRef = (parameter.references || []).find((ref) => ref.expected?.trim());
+  if (expectedRef?.expected?.trim()) return withUnit(expectedRef.expected.trim(), parameter.unit || "");
+  return "";
+}
+
+function referenceValueLabel(parameter: LabProtocolParameter, exam: LabExam | null) {
+  const refs = referencesForPatient(parameter, exam);
+  if (!refs.length) return "";
+  const primary = refs.find((ref) => ref.min != null || ref.max != null || ref.expected) || refs[0];
+  const unit = parameter.unit || "";
+  if (primary.min != null && primary.max != null) return withUnit(`${primary.min} – ${primary.max}`, unit);
+  if (primary.min != null) return withUnit(`≥ ${primary.min}`, unit);
+  if (primary.max != null) return withUnit(`≤ ${primary.max}`, unit);
+  if (primary.expected?.trim()) return withUnit(primary.expected.trim(), unit);
+  return "";
 }
 
 function buildParameterDraft(protocol: LabExamProtocol | null | undefined, existing?: LabParameterResult[]) {
@@ -298,9 +323,6 @@ export default function LaborantinWorkspace() {
   const patientLabel = openExam
     ? [openExam.patient?.firstName, openExam.patient?.lastName].filter(Boolean).join(" ") || openExam.patientName
     : "";
-  const expectedInfo = openExam
-    ? [openExam.category, labOriginLabel(openExam)].filter((value) => value && value !== "Aucune instruction")
-    : [];
 
   return (
     <div className="space-y-5">
@@ -401,6 +423,12 @@ export default function LaborantinWorkspace() {
                     <dd className="font-medium">{labStatusLabels[openExam.labStatus]}</dd>
                   </div>
                 </dl>
+                {openExam.category ? (
+                  <p className="text-sm text-muted-foreground">Catégorie · {openExam.category}</p>
+                ) : null}
+                {labOriginLabel(openExam) !== "Aucune instruction" ? (
+                  <p className="text-sm text-muted-foreground">Consigne · {labOriginLabel(openExam)}</p>
+                ) : null}
                 {openExam.patient?.allergies?.length ? (
                   <p className="text-sm text-destructive">Allergies : {openExam.patient.allergies.join(", ")}</p>
                 ) : null}
@@ -416,122 +444,103 @@ export default function LaborantinWorkspace() {
                 )}
               </DetailSection>
 
-              <DetailSection title="Résultat attendu">
-                {expectedInfo.length > 0 ? (
-                  <div className="space-y-1 text-sm">
-                    {openExam.category ? <p><span className="text-muted-foreground">Catégorie · </span>{openExam.category}</p> : null}
-                    {openExam.protocol?.description ? (
-                      <p><span className="text-muted-foreground">Protocole · </span>{openExam.protocol.description}</p>
-                    ) : null}
-                    {labOriginLabel(openExam) !== "Aucune instruction" ? (
-                      <p><span className="text-muted-foreground">Consigne · </span>{labOriginLabel(openExam)}</p>
-                    ) : null}
-                  </div>
-                ) : openExam.protocol?.description ? (
-                  <p className="text-sm">{openExam.protocol.description}</p>
-                ) : null}
-                {editable.includes(openExam.labStatus) && (
-                  <div className="space-y-3">
-                    {parameterValues.length > 0 ? (
-                      <div className="space-y-3">
-                        {parameterValues.map((line) => {
-                          const parameter = openExam.protocol?.parameters.find((item) => item.key === line.parameterKey);
-                          const refs = parameter ? referencesForPatient(parameter, openExam) : [];
-                          return (
-                            <div key={line.parameterKey} className="space-y-2 rounded-lg border border-border/70 p-3">
-                              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <Label htmlFor={`param-${line.parameterKey}`}>{line.parameterName}</Label>
-                                {line.unit ? <span className="text-xs text-muted-foreground">{line.unit}</span> : null}
-                              </div>
-                              {refs.length > 0 ? (
-                                <p className="text-xs text-muted-foreground">
-                                  Réf. : {refs.map((ref) => formatReference(ref)).filter(Boolean).join(' · ')}
-                                </p>
-                              ) : null}
-                              {parameter?.resultType === 'choice' || parameter?.resultType === 'qualitative' ? (
-                                <Select
-                                  value={line.value || undefined}
-                                  onValueChange={(value) => setParameterValues((current) => current.map((item) => (
-                                    item.parameterKey === line.parameterKey ? { ...item, value } : item
-                                  )))}
-                                >
-                                  <SelectTrigger id={`param-${line.parameterKey}`}><SelectValue placeholder="Choisir" /></SelectTrigger>
-                                  <SelectContent>
-                                    {(parameter.choices?.length ? parameter.choices : ['Négatif', 'Positif']).map((choice) => (
-                                      <SelectItem key={choice} value={choice}>{choice}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <Input
-                                  id={`param-${line.parameterKey}`}
-                                  inputMode={parameter?.resultType === 'numeric' ? 'decimal' : 'text'}
-                                  value={line.value}
-                                  onChange={(event) => setParameterValues((current) => current.map((item) => (
-                                    item.parameterKey === line.parameterKey ? { ...item, value: event.target.value } : item
-                                  )))}
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <Label htmlFor="lab-results">Résultats</Label>
-                        <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
-                      </div>
-                    )}
-                    {parameterValues.length > 0 ? (
-                      <div className="space-y-2">
-                        <Label htmlFor="lab-results">Commentaire libre (optionnel)</Label>
-                        <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
-                      </div>
-                    ) : null}
-                    <div className="space-y-2">
-                      <Label htmlFor="lab-notes">Observations techniques</Label>
-                      <Textarea id="lab-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+              <DetailSection title="Résultat attendu" className="min-h-[4.5rem]">
+                {(() => {
+                  const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
+                  const expectedRows = parameters
+                    .map((parameter) => ({
+                      key: parameter.key,
+                      name: parameter.name,
+                      expected: expectedValueLabel(parameter),
+                    }))
+                    .filter((row) => row.expected);
+                  const canEdit = editable.includes(openExam.labStatus);
+                  return (
+                    <div className="space-y-3">
+                      {openExam.protocol?.description ? (
+                        <p className="text-sm text-muted-foreground">{openExam.protocol.description}</p>
+                      ) : null}
+                      {expectedRows.map((row) => (
+                        <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
+                          {(parameters.length > 1 || row.name !== openExam.name) ? (
+                            <p className="text-sm font-medium">{row.name}</p>
+                          ) : null}
+                          <p className="font-mono text-base tabular-nums">{row.expected}</p>
+                        </div>
+                      ))}
+                      {canEdit ? (
+                        parameterValues.length > 0 ? (
+                          <div className="space-y-3">
+                            {parameterValues.map((line) => {
+                              const parameter = openExam.protocol?.parameters.find((item) => item.key === line.parameterKey);
+                              return (
+                                <div key={line.parameterKey} className="space-y-2 rounded-lg border border-border/70 p-3">
+                                  <Label htmlFor={`param-${line.parameterKey}`}>{line.parameterName}</Label>
+                                  <div className="flex items-center gap-2">
+                                    {parameter?.resultType === "choice" || parameter?.resultType === "qualitative" ? (
+                                      <Select
+                                        value={line.value || undefined}
+                                        onValueChange={(value) => setParameterValues((current) => current.map((item) => (
+                                          item.parameterKey === line.parameterKey ? { ...item, value } : item
+                                        )))}
+                                      >
+                                        <SelectTrigger id={`param-${line.parameterKey}`}><SelectValue placeholder="Saisir le résultat" /></SelectTrigger>
+                                        <SelectContent>
+                                          {(parameter.choices?.length ? parameter.choices : ["Négatif", "Positif"]).map((choice) => (
+                                            <SelectItem key={choice} value={choice}>{choice}</SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    ) : (
+                                      <Input
+                                        id={`param-${line.parameterKey}`}
+                                        inputMode={parameter?.resultType === "numeric" ? "decimal" : "text"}
+                                        value={line.value}
+                                        onChange={(event) => setParameterValues((current) => current.map((item) => (
+                                          item.parameterKey === line.parameterKey ? { ...item, value: event.target.value } : item
+                                        )))}
+                                        placeholder="Saisir le résultat"
+                                      />
+                                    )}
+                                    {line.unit ? <span className="shrink-0 text-sm text-muted-foreground">{line.unit}</span> : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <Label htmlFor="lab-results">Résultat</Label>
+                            <Textarea id="lab-results" value={results} onChange={(event) => setResults(event.target.value)} />
+                          </div>
+                        )
+                      ) : (openExam.draftResults || openExam.results) ? (
+                        <p className="text-sm whitespace-pre-wrap">{openExam.draftResults || openExam.results}</p>
+                      ) : null}
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="lab-file">Pièce jointe</Label>
-                      <Input id="lab-file" type="file" accept="application/pdf,image/png,image/jpeg" onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (!file) return;
-                        void readFile(file).then((attachment) => setFiles((current) => [...current, attachment].slice(0, 2))).catch(() => toast({ variant: "destructive", title: "Fichier refusé" }));
-                      }} />
-                      {files.map((file) => <p key={file.name} className="text-xs text-muted-foreground">{file.name}</p>)}
-                    </div>
-                    <Button onClick={() => run(() => labService.submit(openExam.id, submitPayload()), "Soumis pour validation")}>Soumettre</Button>
-                  </div>
-                )}
-                {openExam.labStatus === "EN_ATTENTE_VALIDATION" && (
-                  <p className="text-sm whitespace-pre-wrap">Résultat envoyé : {openExam.draftResults || openExam.results || "—"}</p>
-                )}
-                {openExam.labStatus === "VALIDE" && (
-                  <p className="text-sm whitespace-pre-wrap">Résultat officiel : {openExam.results || "—"}</p>
-                )}
+                  );
+                })()}
               </DetailSection>
 
               <DetailSection title="Valeur de référence" className="min-h-[4.5rem]">
                 {(() => {
                   const parameters = (openExam.protocol?.parameters || []).filter((parameter) => parameter.active !== false);
-                  const rows = parameters.flatMap((parameter) => {
-                    const refs = referencesForPatient(parameter, openExam);
-                    if (!refs.length) return [];
-                    return [{
+                  const rows = parameters
+                    .map((parameter) => ({
                       key: parameter.key,
                       name: parameter.name,
-                      unit: parameter.unit,
-                      text: refs.map((ref) => formatReference(ref)).filter(Boolean).join(' · '),
-                    }];
-                  }).filter((row) => row.text);
+                      reference: referenceValueLabel(parameter, openExam),
+                    }))
+                    .filter((row) => row.reference);
                   if (!rows.length) return null;
                   return (
                     <div className="space-y-2">
                       {rows.map((row) => (
-                        <div key={row.key} className="flex flex-col gap-1 rounded-lg border border-border/70 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                          <span className="font-medium">{row.name}{row.unit ? ` (${row.unit})` : ''}</span>
-                          <span className="text-muted-foreground">{row.text}</span>
+                        <div key={row.key} className="rounded-lg border border-border/70 px-3 py-2">
+                          {(parameters.length > 1 || row.name !== openExam.name) ? (
+                            <p className="text-sm font-medium">{row.name}</p>
+                          ) : null}
+                          <p className="font-mono text-base tabular-nums">{row.reference}</p>
                         </div>
                       ))}
                     </div>
@@ -539,7 +548,7 @@ export default function LaborantinWorkspace() {
                 })()}
               </DetailSection>
 
-              <DetailSection title="Stock de matériel consommable de laboratoire">
+              <DetailSection title="Stock">
                 {examMaterials.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Aucune association consommable pour cet examen.</p>
                 ) : (
@@ -574,6 +583,31 @@ export default function LaborantinWorkspace() {
                     {openExam.consumableUsages.map((usage) => `${usage.productName} (${usage.quantity}${usage.unit ? ` ${usage.unit}` : ""})`).join(", ")}
                   </p>
                 ) : null}
+              </DetailSection>
+
+              <DetailSection title="Observation">
+                {editable.includes(openExam.labStatus) ? (
+                  <div className="space-y-3">
+                    <Textarea
+                      id="lab-notes"
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      placeholder="Remarque liée à l'examen"
+                    />
+                    <div className="space-y-2">
+                      <Label htmlFor="lab-file">Pièce jointe</Label>
+                      <Input id="lab-file" type="file" accept="application/pdf,image/png,image/jpeg" onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (!file) return;
+                        void readFile(file).then((attachment) => setFiles((current) => [...current, attachment].slice(0, 2))).catch(() => toast({ variant: "destructive", title: "Fichier refusé" }));
+                      }} />
+                      {files.map((file) => <p key={file.name} className="text-xs text-muted-foreground">{file.name}</p>)}
+                    </div>
+                    <Button onClick={() => run(() => labService.submit(openExam.id, submitPayload()), "Soumis pour validation")}>Soumettre</Button>
+                  </div>
+                ) : (
+                  <p className="text-sm whitespace-pre-wrap">{openExam.technicalNotes || ""}</p>
+                )}
               </DetailSection>
             </CardContent>
           </Card>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +29,10 @@ const paymentLabels: Record<string, string> = {
   overdue: "En retard",
   cancelled: "Annulé",
 };
+
+function awaitingCount(exams: LabExam[]) {
+  return exams.filter((exam) => exam.labStatus === "EN_ATTENTE_VALIDATION").length;
+}
 
 export default function LabSupervision() {
   const { toast } = useToast();
@@ -73,6 +77,7 @@ export default function LabSupervision() {
           : await labService.reject(selected.id, comment);
       setSelected(exam);
       await load();
+      window.dispatchEvent(new Event("badges:refresh"));
       toast({ title: action === "validate" ? "Résultat validé" : action === "correction" ? "Correction demandée" : "Résultat rejeté" });
     } catch (error) {
       toast({ variant: "destructive", title: "Décision impossible", description: apiMessage(error) });
@@ -89,20 +94,34 @@ export default function LabSupervision() {
     }
   };
 
-  const patients = Array.from(
-    rows.reduce((grouped, row) => {
-      if (!grouped.has(row.patientId)) {
-        grouped.set(row.patientId, { id: row.patientId, name: row.patientName });
-      }
+  const newResults = useMemo(
+    () => rows
+      .filter((row) => row.labStatus === "EN_ATTENTE_VALIDATION")
+      .sort((a, b) => a.patientName.localeCompare(b.patientName, "fr", { sensitivity: "base" })
+        || a.name.localeCompare(b.name, "fr", { sensitivity: "base" })),
+    [rows],
+  );
+
+  const patients = useMemo(() => {
+    const byPatient = rows.reduce((grouped, row) => {
+      const current = grouped.get(row.patientId) || {
+        id: row.patientId,
+        name: row.patientName,
+        exams: [] as LabExam[],
+      };
+      current.exams.push(row);
+      grouped.set(row.patientId, current);
       return grouped;
-    }, new Map<string, { id: string; name: string }>()),
-    ([, patient]) => patient,
-  ).sort((a, b) => {
-    const aIsEspoir = a.name.localeCompare("Espoir Kakesa", "fr", { sensitivity: "base" }) === 0;
-    const bIsEspoir = b.name.localeCompare("Espoir Kakesa", "fr", { sensitivity: "base" }) === 0;
-    if (aIsEspoir !== bIsEspoir) return aIsEspoir ? -1 : 1;
-    return a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
-  });
+    }, new Map<string, { id: string; name: string; exams: LabExam[] }>());
+
+    return Array.from(byPatient.values()).sort((a, b) => {
+      const aNew = awaitingCount(a.exams);
+      const bNew = awaitingCount(b.exams);
+      if (aNew !== bNew) return bNew - aNew;
+      return a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
+    });
+  }, [rows]);
+
   const pageCount = Math.ceil(patients.length / patientsPerPage);
   const activePage = Math.min(currentPage, Math.max(pageCount, 1));
   const pagePatients = patients.slice((activePage - 1) * patientsPerPage, activePage * patientsPerPage);
@@ -117,7 +136,7 @@ export default function LabSupervision() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Supervision du laboratoire</h1>
-        <p className="mt-1 text-muted-foreground">L'administrateur valide les résultats. Le paiement de l'examen reste une opération distincte.</p>
+        <p className="mt-1 text-muted-foreground">L&apos;administrateur valide les résultats. Le paiement de l&apos;examen reste une opération distincte.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {groups.map((status) => (
@@ -134,12 +153,60 @@ export default function LabSupervision() {
       </Card>
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <div className="space-y-3">
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold">Nouveau</h2>
+                  <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                    Nouveau
+                  </span>
+                </div>
+                <Badge variant="default">{newResults.length}</Badge>
+              </div>
+              {newResults.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Aucun nouveau résultat à valider.</p>
+              ) : (
+                <div className="space-y-2">
+                  {newResults.map((exam) => (
+                    <button
+                      key={exam.id}
+                      type="button"
+                      className="flex w-full flex-col gap-2 rounded-lg border border-primary/20 bg-background p-3 text-left hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between"
+                      onClick={() => {
+                        setSelectedPatientId(exam.patientId);
+                        void open(exam.id);
+                      }}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{exam.patientName}</span>
+                        <span className="block truncate text-sm text-muted-foreground">{exam.name}</span>
+                      </span>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                          Nouveau
+                        </span>
+                        <Badge variant="default">{labStatusLabels[exam.labStatus]}</Badge>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           <div className="grid gap-3 sm:grid-cols-2">
             {pagePatients.map((patient) => {
-              const patientExams = rows.filter((row) => row.patientId === patient.id);
+              const patientExams = [...patient.exams].sort((a, b) => {
+                const aNew = a.labStatus === "EN_ATTENTE_VALIDATION" ? 1 : 0;
+                const bNew = b.labStatus === "EN_ATTENTE_VALIDATION" ? 1 : 0;
+                if (aNew !== bNew) return bNew - aNew;
+                return a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
+              });
+              const pending = awaitingCount(patientExams);
               const isExpanded = selectedPatientId === patient.id;
               return (
-                <Card key={patient.id} className={isExpanded ? "border-primary sm:col-span-2" : ""}>
+                <Card key={patient.id} className={isExpanded ? "border-primary sm:col-span-2" : pending > 0 ? "border-primary/40" : ""}>
                   <CardContent className="p-4">
                     <button
                       type="button"
@@ -150,9 +217,17 @@ export default function LabSupervision() {
                         setSelected(null);
                       }}
                     >
-                      <span className="font-semibold">{patient.name}</span>
-                      <Badge variant={isExpanded ? "default" : "secondary"}>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-semibold">{patient.name}</span>
+                        {pending > 0 && (
+                          <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                            Nouveau
+                          </span>
+                        )}
+                      </span>
+                      <Badge variant={isExpanded || pending > 0 ? "default" : "secondary"}>
                         {patientExams.length} examen{patientExams.length > 1 ? "s" : ""}
+                        {pending > 0 ? ` · ${pending} à valider` : ""}
                       </Badge>
                     </button>
                     {isExpanded && (
@@ -164,9 +239,18 @@ export default function LabSupervision() {
                             className="flex w-full flex-col gap-2 rounded-lg border p-3 text-left hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between"
                             onClick={() => void open(exam.id)}
                           >
-                            <span className="font-medium">{exam.name}</span>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate font-medium">{exam.name}</span>
+                              {exam.labStatus === "EN_ATTENTE_VALIDATION" && (
+                                <span className="shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                  Nouveau
+                                </span>
+                              )}
+                            </span>
                             <span className="flex flex-wrap items-center gap-2">
-                              <Badge variant={exam.labStatus === "VALIDE" ? "default" : "secondary"}>{labStatusLabels[exam.labStatus]}</Badge>
+                              <Badge variant={exam.labStatus === "VALIDE" ? "default" : exam.labStatus === "EN_ATTENTE_VALIDATION" ? "default" : "secondary"}>
+                                {labStatusLabels[exam.labStatus]}
+                              </Badge>
                               <span className="text-xs text-muted-foreground">{paymentLabels[exam.paymentStatus] || exam.paymentStatus}</span>
                             </span>
                           </button>

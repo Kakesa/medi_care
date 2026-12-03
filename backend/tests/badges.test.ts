@@ -132,8 +132,16 @@ describe('Badges de travail', () => {
     expect(ignored.status).toBe(200);
     const review = await request(app).get('/api/badges').set(bearer(admin.token));
     expect(review.body.counts['/dashboard/supervision-lab']).toBe(1);
+    // Consulter ne retire plus le badge : il reste tant que le résultat n'est pas traité.
     const opened = await request(app).post('/api/badges/seen').set(bearer(admin.token)).send({ ids: [waiting.id] });
     expect(opened.status).toBe(200);
+    const still = await request(app).get('/api/badges').set(bearer(admin.token));
+    expect(still.body.counts['/dashboard/supervision-lab']).toBe(1);
+
+    waiting.labStatus = 'VALIDE';
+    waiting.status = 'completed';
+    waiting.results = '2,1 g/L';
+    await waiting.save();
     const cleared = await request(app).get('/api/badges').set(bearer(admin.token));
     expect(cleared.body.counts['/dashboard/supervision-lab']).toBeUndefined();
   });

@@ -147,14 +147,12 @@ export async function workBadges(actor: AuthContext, organizationId: string) {
   }
 
   if (role === ROLES.HOSPITAL_ADMIN) {
-    tasks.push((async () => {
-      const total = await countUnseenExams(actor, organizationId, {
-        ...base,
-        type: 'laboratory',
-        labStatus: 'EN_ATTENTE_VALIDATION',
-      });
-      if (total > 0) counts['/dashboard/supervision-lab'] = total;
-    })());
+    // Compte tous les résultats soumis tant qu'ils ne sont pas validés / rejetés / renvoyés en correction.
+    put('/dashboard/supervision-lab', Exam.countDocuments({
+      ...base,
+      type: 'laboratory',
+      labStatus: 'EN_ATTENTE_VALIDATION',
+    }));
   }
 
   if (role === ROLES.RECEPTIONIST) {

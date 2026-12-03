@@ -8,7 +8,14 @@ import {
   User,
   Calendar,
   Clock,
-  CheckCircle
+  CheckCircle,
+  FileText,
+  HeartPulse,
+  FlaskConical,
+  Pill,
+  AlertTriangle,
+  Pencil,
+  ClipboardList,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -682,63 +689,181 @@ export default function Consultations() {
       </div>
 
       <Dialog open={!!selectedConsultation} onOpenChange={(open) => { if (!open) setSelectedConsultation(null); }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-h-[92vh] max-w-3xl gap-0 overflow-hidden p-0 sm:rounded-2xl">
+          <DialogHeader className="sr-only">
             <DialogTitle>{selectedConsultation?.patientName || "Consultation"}</DialogTitle>
             <DialogDescription>Dossier de la consultation.</DialogDescription>
           </DialogHeader>
-          {selectedConsultation && (
-            <div className="space-y-4 py-2">
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span>{selectedConsultation.patientName}</span>
-                <span>{selectedConsultation.doctorName}</span>
-                <span>{selectedConsultation.date}</span>
-                <span>{statusConfig[selectedConsultation.status].label}</span>
-              </div>
-              {([
-                ["Plainte", selectedConsultation.plainte],
-                ["Histoire de la maladie", selectedConsultation.histoireMaladie],
-                ["Antécédent", selectedConsultation.antecedent],
-                ["Complement Anamnèse", selectedConsultation.comportementAnamnese],
-                ["Examen physique", selectedConsultation.examenPhysique],
-                ["Conclusion", selectedConsultation.conclusion],
-                ["Recommandation des examens", selectedConsultation.recommandationExamens],
-              ] as const).filter(([, value]) => value).map(([label, value]) => (
-                <div key={label} className="space-y-1">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-                  <p className="whitespace-pre-wrap text-sm">{value}</p>
-                </div>
-              ))}
-              {(detailLines.some((line) => line.medication.trim()) || detailNotes.trim()) && (
-                <OrdonnanceEditor
-                  readOnly
-                  lines={detailLines}
-                  recommendations={detailNotes}
-                  sheet={sheetFor(selectedConsultation.patientId, selectedConsultation.doctorId, selectedConsultation.date)}
-                  onLines={setDetailLines}
-                  onRecommendations={setDetailNotes}
-                />
-              )}
-              {selectedConsultation.allergies && selectedConsultation.allergies.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Allergies</p>
-                  <div className="flex flex-wrap gap-1">
-                    {selectedConsultation.allergies.map((allergy) => (
-                      <Badge key={allergy} variant="destructive" className="text-xs">{allergy}</Badge>
-                    ))}
+          {selectedConsultation && (() => {
+            const StatusIcon = statusConfig[selectedConsultation.status].icon;
+            const patient = patients.find((item) => item.id === selectedConsultation.patientId);
+            const initials = selectedConsultation.patientName
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase() || "")
+              .join("");
+            const clinicalSections = ([
+              { label: "Plainte", value: selectedConsultation.plainte, icon: ClipboardList },
+              { label: "Histoire de la maladie", value: selectedConsultation.histoireMaladie, icon: FileText },
+              { label: "Antécédents", value: selectedConsultation.antecedent, icon: HeartPulse },
+              { label: "Complément d'anamnèse", value: selectedConsultation.comportementAnamnese, icon: FileText },
+              { label: "Examen physique", value: selectedConsultation.examenPhysique, icon: Stethoscope },
+              { label: "Conclusion", value: selectedConsultation.conclusion, icon: CheckCircle },
+            ] as const).filter((section) => section.value?.trim());
+            const examNames = (selectedConsultation.recommandationExamens ?? "")
+              .split("\n")
+              .map((name) => name.trim())
+              .filter(Boolean);
+            const hasOrdonnance = detailLines.some((line) => line.medication.trim()) || detailNotes.trim();
+
+            return (
+              <div className="flex max-h-[92vh] flex-col">
+                <div className="relative overflow-hidden border-b bg-[image:var(--gradient-hero)] px-6 pb-5 pt-6">
+                  <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-primary/10" />
+                  <div className="pointer-events-none absolute -bottom-12 left-24 h-28 w-28 rounded-full bg-primary/5" />
+                  <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary text-lg font-semibold text-primary-foreground shadow-[var(--shadow-glow)]">
+                        {initials || <User className="h-6 w-6" />}
+                      </div>
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="truncate text-xl font-semibold tracking-tight">{selectedConsultation.patientName}</h2>
+                          <Badge variant="outline" className={statusConfig[selectedConsultation.status].color}>
+                            <StatusIcon className="mr-1 h-3 w-3" />
+                            {statusConfig[selectedConsultation.status].label}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {[ageOf(patient?.dateOfBirth), sexOf(patient?.gender)].filter((item) => item && item !== "—").join(" · ") || "Patient suivi"}
+                        </p>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <User className="h-3.5 w-3.5 text-primary" />
+                            {selectedConsultation.doctorName}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-primary" />
+                            {selectedConsultation.date}
+                          </span>
+                          {selectedConsultation.followUpDate && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="h-3.5 w-3.5 text-primary" />
+                              Suivi {selectedConsultation.followUpDate}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {canWrite && (
+                      <Button
+                        variant="outline"
+                        className="shrink-0 gap-2 bg-background/80 backdrop-blur"
+                        onClick={() => {
+                          const current = selectedConsultation;
+                          setSelectedConsultation(null);
+                          openEdit(current);
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" />
+                        Modifier
+                      </Button>
+                    )}
                   </div>
                 </div>
-              )}
-              {selectedConsultation.followUpDate && (
-                <p className="text-sm text-muted-foreground">Suivi prévu le {selectedConsultation.followUpDate}</p>
-              )}
-              {canWrite && (
-                <Button variant="outline" onClick={() => { const current = selectedConsultation; setSelectedConsultation(null); openEdit(current); }}>
-                  Modifier
-                </Button>
-              )}
-            </div>
-          )}
+
+                <div className="space-y-5 overflow-y-auto px-6 py-5">
+                  {selectedConsultation.allergies && selectedConsultation.allergies.length > 0 && (
+                    <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4">
+                      <div className="mb-2 flex items-center gap-2 text-sm font-medium text-destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        Allergies
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedConsultation.allergies.map((allergy) => (
+                          <Badge key={allergy} variant="destructive" className="text-xs">{allergy}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {clinicalSections.length > 0 ? (
+                    <div className="grid gap-3">
+                      {clinicalSections.map((section) => {
+                        const Icon = section.icon;
+                        return (
+                          <div key={section.label} className="rounded-xl border border-border/80 bg-card p-4 shadow-[var(--shadow-sm)]">
+                            <div className="mb-2 flex items-center gap-2">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-primary">
+                                <Icon className="h-4 w-4" />
+                              </span>
+                              <p className="text-sm font-medium">{section.label}</p>
+                            </div>
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{section.value}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                      Aucune note clinique renseignée pour cette consultation.
+                    </p>
+                  )}
+
+                  {examNames.length > 0 && (
+                    <div className="rounded-xl border border-primary/15 bg-secondary/60 p-4">
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-background text-primary shadow-sm">
+                          <FlaskConical className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-medium">Examens recommandés</p>
+                          <p className="text-xs text-muted-foreground">{examNames.length} examen{examNames.length > 1 ? "s" : ""}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {examNames.map((name) => (
+                          <Badge key={name} variant="secondary" className="border border-border/70 bg-background px-2.5 py-1 text-xs font-normal">
+                            {name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {hasOrdonnance && (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-primary">
+                          <Pill className="h-4 w-4" />
+                        </span>
+                        <p className="text-sm font-medium">Ordonnance</p>
+                      </div>
+                      <OrdonnanceEditor
+                        readOnly
+                        lines={detailLines}
+                        recommendations={detailNotes}
+                        sheet={sheetFor(selectedConsultation.patientId, selectedConsultation.doctorId, selectedConsultation.date)}
+                        onLines={setDetailLines}
+                        onRecommendations={setDetailNotes}
+                      />
+                    </div>
+                  )}
+
+                  {selectedConsultation.followUpDate && (
+                    <div className="flex items-start gap-3 rounded-xl border bg-muted/40 p-4">
+                      <Calendar className="mt-0.5 h-4 w-4 text-primary" />
+                      <div>
+                        <p className="text-sm font-medium">Prochain suivi</p>
+                        <p className="text-sm text-muted-foreground">{selectedConsultation.followUpDate}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

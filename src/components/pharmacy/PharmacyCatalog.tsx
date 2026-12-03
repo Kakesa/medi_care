@@ -55,7 +55,7 @@ const emptyForm = {
 
 function statusLabel(status: string) {
   if (status === "in_stock") return "En stock";
-  if (status === "low_stock") return "Sous le seuil";
+  if (status === "low_stock") return "Stock bas";
   if (status === "out_of_stock") return "Rupture";
   return status;
 }
@@ -425,7 +425,7 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
           <SelectContent>
             <SelectItem value="all">Tous les statuts</SelectItem>
             <SelectItem value="in_stock">En stock</SelectItem>
-            <SelectItem value="low_stock">Sous le seuil</SelectItem>
+            <SelectItem value="low_stock">Stock bas</SelectItem>
             <SelectItem value="out_of_stock">Rupture</SelectItem>
           </SelectContent>
         </Select>

@@ -178,7 +178,7 @@ export function PharmacyDashboard() {
               tone={data.counts.outOfStock > 0 ? "danger" : "default"}
             />
             <Metric
-              label="Sous le seuil"
+              label="Stock bas"
               value={String(data.counts.belowAlert)}
               tone={data.counts.belowAlert > 0 ? "warning" : "default"}
             />
@@ -352,10 +352,10 @@ export function PharmacyDashboard() {
           <div className="rounded-2xl border border-border/70 bg-muted/10 p-4">
             <div className="mb-3 flex items-center gap-2 text-sm font-medium">
               <ArrowDownRight className="h-4 w-4 text-warning" />
-              Sous le seuil
+              Stock bas
             </div>
             {data.alerts.belowAlert.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucun produit sous le seuil.</p>
+              <p className="text-sm text-muted-foreground">Aucun produit en stock bas.</p>
             ) : (
               <ul className="space-y-2">
                 {data.alerts.belowAlert.map((item) => (

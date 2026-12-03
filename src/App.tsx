@@ -39,7 +39,6 @@ import PatientOrdonnances from "./pages/patient/PatientOrdonnances";
 import PatientTreatments from "./pages/patient/PatientTreatments";
 import LabSupervision from "./pages/laboratory/LabSupervision";
 import LabConsumables from "./pages/laboratory/LabConsumables";
-import ReceptionLab from "./pages/laboratory/ReceptionLab";
 import ClinicalPrescriptions from "./pages/laboratory/ClinicalPrescriptions";
 import PharmacyDesk from "./pages/laboratory/PharmacyDesk";
 import NursingCare from "./pages/NursingCare";
@@ -109,7 +108,7 @@ const App = () => (
                 <Route path="laboratoire" element={<Navigate to="/dashboard" replace />} />
                 <Route path="supervision-lab" element={<RequireRole roles={["HOSPITAL_ADMIN"]}><LabSupervision /></RequireRole>} />
                 <Route path="lab-consommables" element={<RequireRole roles={["HOSPITAL_ADMIN", "LABORANTIN"]}><LabConsumables /></RequireRole>} />
-                <Route path="demandes-lab" element={<RequireRole roles={["RECEPTIONIST"]}><ReceptionLab /></RequireRole>} />
+                <Route path="demandes-lab" element={<Navigate to="/dashboard/examinations" replace />} />
                 <Route path="ordonnances" element={<RequireRole roles={["DOCTOR", "HOSPITAL_ADMIN"]}><ClinicalPrescriptions /></RequireRole>} />
                 <Route path="pharmacie-ordonnances" element={<RequireRole roles={["PHARMACIST"]}><PharmacyDesk /></RequireRole>} />
                 <Route path="profile" element={<Profile />} />

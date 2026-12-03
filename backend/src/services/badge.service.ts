@@ -13,6 +13,7 @@ import { actorPersonnel, ownPatientId } from './access.service.js';
 
 const LAB_WORK = ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'CORRECTION_DEMANDEE', 'REJETE'];
 const LAB_PIPELINE = ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE'];
+// EN_ATTENTE_PAIEMENT volontairement exclu : le labo ne compte pas les examens non payés.
 
 function examMarker(row: { labStatus?: string | null; status?: string | null; updatedAt?: Date | null }) {
   const at = row.updatedAt ? new Date(row.updatedAt).getTime() : 0;

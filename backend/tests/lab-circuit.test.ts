@@ -58,6 +58,21 @@ describe('Circuit laboratoire', () => {
     const examId = ordered.body.exams[0].id as string;
     expect(ordered.body.exams[0].billed).toBe(true);
     expect(ordered.body.invoiceId).toBeTruthy();
+    expect(ordered.body.exams[0].labStatus).toBe('EN_ATTENTE_PAIEMENT');
+
+    const blocked = await request(app).post(`/api/lab/${examId}/start`).set(bearer(laborantin.token));
+    expect(blocked.status).toBe(409);
+
+    const queueBeforePay = await request(app).get('/api/lab').set(bearer(laborantin.token));
+    expect(queueBeforePay.body.some((row: { id: string }) => row.id === examId)).toBe(false);
+
+    expect((await request(app).patch(`/api/billing/invoices/${ordered.body.invoiceId}/finalize`).set(bearer(receptionist.token))).status).toBe(200);
+    const paid = await request(app).patch(`/api/billing/invoices/${ordered.body.invoiceId}/pay`).set(bearer(receptionist.token)).send({ paymentMethod: 'cash' });
+    expect(paid.status).toBe(200);
+    expect(paid.body.labReleased).toBeGreaterThanOrEqual(1);
+
+    const queueAfterPay = await request(app).get('/api/lab?labStatus=EN_ATTENTE').set(bearer(laborantin.token));
+    expect(queueAfterPay.body.some((row: { id: string }) => row.id === examId)).toBe(true);
 
     const denied = await request(app).post(`/api/lab/${examId}/validate`).set(bearer(laborantin.token)).send({});
     expect(denied.status).toBe(403);
@@ -87,7 +102,7 @@ describe('Circuit laboratoire', () => {
     const validated = await request(app).post(`/api/lab/${examId}/validate`).set(bearer(admin.token)).send({ comment: 'Conforme' });
     expect(validated.status).toBe(200);
     expect(validated.body.labStatus).toBe('VALIDE');
-    expect(validated.body.paymentStatus).not.toBe('paid');
+    expect(validated.body.paymentStatus).toBe('paid');
 
     const visible = await request(app).get(`/api/lab/${examId}`).set(bearer(receptionist.token));
     expect(visible.body.official).toBe(true);

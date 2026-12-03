@@ -265,9 +265,12 @@ export default function ReceptionLab() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Demandes transmises</h2>
+          <h2 className="text-lg font-semibold">Demandes / factures d&apos;examens</h2>
           <Badge variant="secondary">{filteredRows.length}</Badge>
         </div>
+        <p className="text-sm text-muted-foreground">
+          Les examens restent en attente de paiement jusqu&apos;à l&apos;encaissement ; le laboratoire ne les reçoit qu&apos;après confirmation du paiement.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {patientsWithExams.length === 0 && (
             <p className="col-span-full text-sm text-muted-foreground">Aucune demande sur cette période.</p>
@@ -334,8 +337,11 @@ export default function ReceptionLab() {
                   </p>
                   <p className="text-xs text-muted-foreground">{formatShortDate(exam.date)} · {exam.doctorName}</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={exam.official ? "default" : "secondary"}>{labStatusLabels[exam.labStatus]}</Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={exam.labStatus === "EN_ATTENTE_PAIEMENT" ? "destructive" : exam.official ? "default" : "secondary"}>
+                    {labStatusLabels[exam.labStatus]}
+                  </Badge>
+                  <Badge variant="outline">{paymentLabels[exam.paymentStatus] || exam.paymentStatus}</Badge>
                   {exam.official && <Button size="sm" variant="outline" onClick={() => printReport(exam)}>Imprimer</Button>}
                 </div>
               </div>

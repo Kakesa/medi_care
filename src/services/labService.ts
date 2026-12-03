@@ -2,6 +2,7 @@ import { httpClient } from './httpClient';
 import type { LabExamProtocol } from './labProtocolService';
 
 export type LabStatus =
+  | 'EN_ATTENTE_PAIEMENT'
   | 'EN_ATTENTE'
   | 'EN_COURS'
   | 'BROUILLON'
@@ -115,12 +116,13 @@ export function labActionLabel(action: string) {
 }
 
 export const labStatusLabels: Record<LabStatus, string> = {
-  EN_ATTENTE: 'En attente',
-  EN_COURS: 'En cours',
+  EN_ATTENTE_PAIEMENT: 'En attente de paiement',
+  EN_ATTENTE: 'Payé — en attente au laboratoire',
+  EN_COURS: 'En cours de réalisation',
   BROUILLON: 'Brouillon',
-  EN_ATTENTE_VALIDATION: 'À valider',
+  EN_ATTENTE_VALIDATION: 'Résultats à valider',
   CORRECTION_DEMANDEE: 'Correction demandée',
-  VALIDE: 'Validé',
+  VALIDE: 'Résultats validés',
   REJETE: 'Rejeté',
   ANNULE: 'Annulé',
 };

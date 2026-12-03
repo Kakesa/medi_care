@@ -25,9 +25,9 @@ import {
 } from "@/components/ui/select";
 
 const queues: Array<{ status: LabStatus; label: string; icon: LucideIcon }> = [
-  { status: "EN_ATTENTE", label: "En attente", icon: Clock },
+  { status: "EN_ATTENTE", label: "Payés — à réaliser", icon: Clock },
   { status: "EN_COURS", label: "En cours", icon: FlaskConical },
-  { status: "EN_ATTENTE_VALIDATION", label: "Soumis", icon: Send },
+  { status: "EN_ATTENTE_VALIDATION", label: "À valider", icon: Send },
   { status: "CORRECTION_DEMANDEE", label: "Corrections", icon: RotateCcw },
   { status: "VALIDE", label: "Terminés", icon: CheckCircle2 },
   { status: "REJETE", label: "Rejetés", icon: XCircle },
@@ -36,6 +36,7 @@ const queues: Array<{ status: LabStatus; label: string; icon: LucideIcon }> = [
 const editable: LabStatus[] = ["EN_COURS", "BROUILLON", "CORRECTION_DEMANDEE", "REJETE"];
 
 const tones: Record<LabStatus, string> = {
+  EN_ATTENTE_PAIEMENT: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-200",
   EN_ATTENTE: "border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100",
   EN_COURS: "border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100",
   EN_ATTENTE_VALIDATION: "border-primary/25 bg-primary/10 text-primary",

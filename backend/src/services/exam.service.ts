@@ -148,16 +148,16 @@ export async function createExam(
     notes: input.notes?.trim(),
     results: input.type === 'laboratory' ? undefined : input.results?.trim(),
     status: input.status ?? 'pending',
-    labStatus: input.type === 'laboratory' ? 'EN_ATTENTE' : undefined,
+    labStatus: input.type === 'laboratory' ? 'EN_ATTENTE_PAIEMENT' : undefined,
   });
   if (input.type === 'laboratory') {
     await notifyRoles({
       organizationId,
-      roles: [ROLES.LABORANTIN],
-      type: 'exam_result',
+      roles: [ROLES.RECEPTIONIST, ROLES.HOSPITAL_ADMIN, ROLES.ACCOUNTANT],
+      type: 'billing',
       relatedId: row.id,
-      title: 'Nouvelle demande d\'examen',
-      message: `${row.name} pour ${row.patientName} est transmis au laboratoire.`,
+      title: 'Examen à encaisser',
+      message: `${row.name} pour ${row.patientName} attend le paiement avant le laboratoire.`,
     });
   }
   if (input.billableServiceId) {

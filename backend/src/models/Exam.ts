@@ -17,7 +17,7 @@ const examSchema = new Schema(
     notes: { type: String, trim: true },
     labStatus: {
       type: String,
-      enum: ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'],
+      enum: ['EN_ATTENTE_PAIEMENT', 'EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'],
     },
     draftResults: { type: String, trim: true, default: '' },
     parameterResults: {

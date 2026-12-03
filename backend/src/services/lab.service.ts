@@ -13,8 +13,9 @@ import { notifyRoles, notifyUser } from './notification.service.js';
 import { recordAudit } from './audit.service.js';
 import { resolveClinicalDoctor } from './personnel.service.js';
 
-const LAB_STATUSES = ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'] as const;
+const LAB_STATUSES = ['EN_ATTENTE_PAIEMENT', 'EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'] as const;
 type LabStatus = (typeof LAB_STATUSES)[number];
+const LAB_WORK_QUEUE = ['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE'] as const;
 
 type Attachment = { name: string; mimeType: string; data: string };
 type Version = {
@@ -31,7 +32,7 @@ type Version = {
 };
 
 function mirror(status: LabStatus) {
-  if (status === 'EN_ATTENTE') return 'pending';
+  if (status === 'EN_ATTENTE_PAIEMENT' || status === 'EN_ATTENTE') return 'pending';
   if (status === 'VALIDE') return 'completed';
   if (status === 'ANNULE') return 'cancelled';
   return 'in_progress';
@@ -210,7 +211,17 @@ async function billingFor(organizationId: string, ids: string[]) {
 
 export async function listLabExams(actor: AuthContext, organizationId: string, labStatus?: string) {
   const filter: Record<string, unknown> = { organizationId, type: 'laboratory' };
-  if (labStatus) filter.labStatus = labStatus;
+  if (labStatus) {
+    filter.labStatus = labStatus;
+  } else if (actor.role === ROLES.LABORANTIN) {
+    // File de travail labo : jamais les examens non payés.
+    filter.labStatus = { $in: [...LAB_WORK_QUEUE] };
+  } else if (actor.role === ROLES.RECEPTIONIST) {
+    // Réception : voit aussi les demandes en attente de paiement.
+    filter.labStatus = { $in: ['EN_ATTENTE_PAIEMENT', ...LAB_WORK_QUEUE] };
+  } else {
+    filter.labStatus = { $in: ['EN_ATTENTE_PAIEMENT', ...LAB_WORK_QUEUE] };
+  }
   const rows = await Exam.find(filter).sort({ updatedAt: -1 }).limit(200);
   const billing = await billingFor(organizationId, rows.map((row) => row.id));
   return rows.map((row) => toDto(row, actor, billing.get(row.id)));
@@ -271,15 +282,15 @@ export async function orderLabExams(
       date: utcDayBounds(new Date()).start,
       notes: input.instructions?.trim(),
       status: 'pending',
-      labStatus: 'EN_ATTENTE',
+      labStatus: 'EN_ATTENTE_PAIEMENT',
       history: [{
         at: new Date(),
         userId: actor.id,
         userName: await actorName(actor),
         action: 'DEMANDE',
         from: '',
-        to: 'EN_ATTENTE',
-        comment: 'Demande transmise par la réception',
+        to: 'EN_ATTENTE_PAIEMENT',
+        comment: 'Demande créée — en attente de paiement avant le laboratoire',
       }],
     });
     let billed = false;
@@ -305,11 +316,11 @@ export async function orderLabExams(
     }
     await notifyRoles({
       organizationId,
-      roles: [ROLES.LABORANTIN],
-      type: 'exam_result',
+      roles: [ROLES.RECEPTIONIST, ROLES.HOSPITAL_ADMIN, ROLES.ACCOUNTANT],
+      type: 'billing',
       relatedId: row.id,
-      title: 'Nouvelle demande d\'examen',
-      message: `${row.name} pour ${row.patientName} attend le laboratoire.`,
+      title: 'Examen à encaisser',
+      message: `${row.name} pour ${row.patientName} attend le paiement avant le laboratoire.`,
     });
     created.push({ ...toDto(row, actor), billed });
   }
@@ -524,7 +535,7 @@ export async function decideLabExam(
     await syncOriginStatus(actor, organizationId, 'exam', row.id, 'performed', 'Résultat validé. Le paiement n\'est pas modifié.', ip);
     await notifyRoles({
       organizationId,
-      roles: [ROLES.RECEPTIONIST, ROLES.LABORANTIN],
+      roles: [ROLES.RECEPTIONIST, ROLES.LABORANTIN, ROLES.DOCTOR],
       type: 'exam_result',
       relatedId: row.id,
       title: 'Résultat validé',
@@ -539,6 +550,8 @@ export async function decideLabExam(
       title: 'Résultat d\'examen',
       message: `Votre résultat pour ${row.name} est disponible.`,
     });
+    const { tryReleasePharmacyAfterLabValidation } = await import('./consultationHandoff.service.js');
+    await tryReleasePharmacyAfterLabValidation(actor, organizationId, row);
   }
   if (decision === 'CORRECTION_DEMANDEE') {
     await notifyRoles({

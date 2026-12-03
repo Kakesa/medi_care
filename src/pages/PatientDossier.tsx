@@ -11,7 +11,8 @@ import { downloadOrdonnance, lineFromItem, printOrdonnance, type OrdonnanceSheet
 const timeZone = "Africa/Kinshasa";
 
 const labStatusLabels: Record<string, string> = {
-  EN_ATTENTE: "En attente",
+  EN_ATTENTE_PAIEMENT: "En attente de paiement",
+  EN_ATTENTE: "Payé — en attente au laboratoire",
   EN_COURS: "En cours",
   BROUILLON: "Brouillon",
   EN_ATTENTE_VALIDATION: "À valider",

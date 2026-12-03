@@ -14,7 +14,7 @@ function envelope(body: z.ZodTypeAny, query: z.ZodTypeAny = empty, params: z.Zod
 }
 
 export const listLabSchema = envelope(empty, z.object({
-  labStatus: z.enum(['EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE']).optional(),
+  labStatus: z.enum(['EN_ATTENTE_PAIEMENT', 'EN_ATTENTE', 'EN_COURS', 'BROUILLON', 'EN_ATTENTE_VALIDATION', 'CORRECTION_DEMANDEE', 'VALIDE', 'REJETE', 'ANNULE']).optional(),
 }).optional().default({}));
 
 export const labParamsSchema = envelope(empty, empty, paramsId);

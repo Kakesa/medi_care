@@ -8,6 +8,7 @@ import { Prescription } from '../models/Prescription.js';
 import { ApiError } from '../utils/ApiError.js';
 import { utcDayBounds } from '../utils/dates.js';
 import type { AuthContext } from '../types/express.js';
+import { recordAudit } from './audit.service.js';
 import { finalizeInvoice } from './billing.service.js';
 import { openDraftInvoice, quoteCatalogLine, recordCharge } from './charge.service.js';
 import { listExamCatalog } from './exam.service.js';
@@ -136,15 +137,15 @@ export async function releaseCompletedConsultation(actor: AuthContext, organizat
         date: utcDayBounds(new Date()).start,
         notes: marker,
         status: 'pending',
-        labStatus: item.type === 'laboratory' ? 'EN_ATTENTE' : undefined,
+        labStatus: item.type === 'laboratory' ? 'EN_ATTENTE_PAIEMENT' : undefined,
         history: [{
           at: new Date(),
           userId: actor.id,
           userName: row.doctorName,
-          action: 'VALIDATION',
+          action: 'PRESCRIPTION',
           from: '',
-          to: 'EN_ATTENTE',
-          comment: 'Examen validé avec la consultation',
+          to: 'EN_ATTENTE_PAIEMENT',
+          comment: 'Examen prescrit avec la consultation — en attente de paiement',
         }],
       });
       exams.push(created);
@@ -185,7 +186,7 @@ export async function releaseCompletedConsultation(actor: AuthContext, organizat
       organizationId,
       row.patientId.toString(),
       currency,
-      'Examens validés avec la consultation. Après paiement, orienter le patient vers la pharmacie.',
+      'Examens prescrits en consultation. Après paiement, transmission automatique au laboratoire.',
       ip
     );
     for (const line of group) {
@@ -235,6 +236,74 @@ export async function releaseCompletedConsultation(actor: AuthContext, organizat
   };
 }
 
+/** Transmet au laboratoire les examens liés à une facture dès confirmation du paiement (idempotent). */
+export async function releaseLabExamsForPaidInvoice(actor: AuthContext, organizationId: string, invoiceId: string) {
+  const charges = await PatientCharge.find({
+    organizationId,
+    invoiceId,
+    originModule: 'exam',
+    realizationStatus: { $ne: 'cancelled' },
+  }).select('originId');
+  if (!charges.length) return { released: 0, examIds: [] as string[] };
+
+  const examIds = [...new Set(charges.map((charge) => String(charge.originId)))];
+  const exams = await Exam.find({
+    _id: { $in: examIds },
+    organizationId,
+    type: 'laboratory',
+    labStatus: 'EN_ATTENTE_PAIEMENT',
+  });
+  if (!exams.length) return { released: 0, examIds: [] as string[] };
+
+  const now = new Date();
+  const releasedIds: string[] = [];
+  for (const exam of exams) {
+    exam.set('labStatus', 'EN_ATTENTE');
+    exam.set('status', 'pending');
+    exam.history = [
+      ...(exam.history || []),
+      {
+        at: now,
+        userId: actor.id,
+        userName: 'Réception',
+        action: 'PAIEMENT',
+        from: 'EN_ATTENTE_PAIEMENT',
+        to: 'EN_ATTENTE',
+        comment: 'Paiement confirmé — transmis au laboratoire',
+      },
+    ];
+    await exam.save();
+    releasedIds.push(exam.id);
+    await notifyRoles({
+      organizationId,
+      roles: [ROLES.LABORANTIN],
+      type: 'exam_result',
+      relatedId: exam.id,
+      title: 'Nouvelle demande d\'examen',
+      message: `${exam.name} pour ${exam.patientName} est payé et attend le laboratoire.`,
+    });
+  }
+  await recordAudit({
+    actorId: actor.id,
+    actorRole: actor.role,
+    organizationId,
+    action: 'LAB_RELEASED_AFTER_PAYMENT',
+    resourceType: 'invoice',
+    resourceId: invoiceId,
+    success: true,
+    metadata: { examIds: releasedIds, count: releasedIds.length },
+  });
+  return { released: releasedIds.length, examIds: releasedIds };
+}
+
+const LAB_DONE = new Set(['VALIDE', 'ANNULE', 'REJETE']);
+
+/**
+ * Libère l'ordonnance vers la pharmacie quand :
+ * - toutes les factures d'examens de la consultation sont payées ou annulées
+ * - et tous les examens de laboratoire de la consultation sont terminés (validés / annulés / rejetés)
+ * S'il n'y a aucun examen labo, la pharmacie peut partir dès que les factures sont soldées.
+ */
 export async function releasePharmacyForPaidInvoice(actor: AuthContext, organizationId: string, invoiceId: string) {
   const row = await Consultation.findOne({
     organizationId,
@@ -242,12 +311,52 @@ export async function releasePharmacyForPaidInvoice(actor: AuthContext, organiza
     pharmacyReleasedAt: null,
   });
   if (!row) return false;
-  const invoices = await Invoice.find({ _id: { $in: row.examInvoiceIds || [] } }).select('status');
-  if (invoices.some((invoice) => invoice.status !== 'paid' && invoice.status !== 'cancelled')) return false;
-  const sent = await sendPrescription(actor, organizationId, row as unknown as ConsultationRow);
+  return tryReleasePharmacyForConsultation(actor, organizationId, row as unknown as ConsultationRow);
+}
+
+export async function tryReleasePharmacyForConsultation(
+  actor: AuthContext,
+  organizationId: string,
+  row: ConsultationRow,
+) {
+  if (row.pharmacyReleasedAt) return false;
+  const invoiceIds = (row.examInvoiceIds ?? []).map((id) => id.toString());
+  if (invoiceIds.length) {
+    const invoices = await Invoice.find({ _id: { $in: invoiceIds } }).select('status');
+    if (invoices.some((invoice) => invoice.status !== 'paid' && invoice.status !== 'cancelled')) {
+      return false;
+    }
+  }
+  const marker = `Consultation ${row.id}`;
+  const labExams = await Exam.find({
+    organizationId,
+    patientId: row.patientId,
+    notes: marker,
+    type: 'laboratory',
+  }).select('labStatus');
+  if (labExams.some((exam) => !LAB_DONE.has(exam.labStatus || ''))) {
+    return false;
+  }
+  const sent = await sendPrescription(actor, organizationId, row);
   if (!sent && !row.pharmacyReleasedAt) {
-    row.pharmacyReleasedAt = new Date();
+    row.set('pharmacyReleasedAt', new Date());
     await row.save();
   }
   return sent;
+}
+
+export async function tryReleasePharmacyAfterLabValidation(
+  actor: AuthContext,
+  organizationId: string,
+  exam: { id: string; patientId: { toString(): string }; notes?: string | null },
+) {
+  const match = exam.notes?.trim().match(/^Consultation ([a-f0-9]{24})$/i);
+  if (!match) return false;
+  const row = await Consultation.findOne({
+    _id: match[1],
+    organizationId,
+    pharmacyReleasedAt: null,
+  });
+  if (!row) return false;
+  return tryReleasePharmacyForConsultation(actor, organizationId, row as unknown as ConsultationRow);
 }

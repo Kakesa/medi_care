@@ -442,10 +442,24 @@ export default function PharmacyDesk() {
                           onClick={() => run(
                             `confirm-${row.id}`,
                             () => prescriptionService.confirmQuote(row.id),
-                            "Devis envoyé à la caisse",
+                            "Facture médicaments prête à encaisser",
                           )}
                         >
                           Valider et facturer
+                        </Button>
+                      )}
+                      {billing === "awaiting_payment" && (
+                        <Button
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={busyKey === `pay-${row.id}`}
+                          onClick={() => run(
+                            `pay-${row.id}`,
+                            () => prescriptionService.pay(row.id, { paymentMethod: "cash" }),
+                            "Paiement enregistré à la pharmacie",
+                          )}
+                        >
+                          Encaisser le paiement
                         </Button>
                       )}
                       {row.pharmacyStatus === "new" && dispenseOk && (
@@ -582,20 +596,20 @@ export default function PharmacyDesk() {
                     <div className="space-y-1 text-[11px] text-muted-foreground">
                       {billing === "awaiting_payment" && (
                         <p className="font-medium text-amber-800 dark:text-amber-200">
-                          Facture {row.pharmacyInvoiceNumber || "—"} en attente d’encaissement à la caisse. Délivrance bloquée.
+                          Facture {row.pharmacyInvoiceNumber || "—"} à encaisser à la pharmacie. Délivrance bloquée tant que le paiement n’est pas confirmé.
                         </p>
                       )}
                       {billing === "paid" && (
                         <p className="font-medium text-emerald-800 dark:text-emerald-200">
-                          Paiement confirmé{row.pharmacyInvoiceNumber ? ` · ${row.pharmacyInvoiceNumber}` : ""}.
+                          Paiement confirmé à la pharmacie{row.pharmacyInvoiceNumber ? ` · ${row.pharmacyInvoiceNumber}` : ""}.
                           Délivrance autorisée — le stock ne bouge qu’à la remise.
                         </p>
                       )}
                       {billing !== "awaiting_payment" && billing !== "paid" && (
                         <p>
                           {row.quotePendingLines
-                            ? "Confirmez le devis (anomalies acceptées) puis envoyez à la caisse."
-                            : "Validez le devis pour créer la facture dans la caisse MediCare."}
+                            ? "Confirmez le devis (anomalies acceptées) puis facturez à la pharmacie."
+                            : "Validez le devis pour créer la facture médicaments à encaisser ici."}
                         </p>
                       )}
                     </div>

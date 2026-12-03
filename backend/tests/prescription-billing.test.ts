@@ -89,8 +89,8 @@ async function seedFlow() {
   };
 }
 
-describe('Phase 4 — pharmacie → caisse → délivrance', () => {
-  it('facture, bloque la délivrance avant paiement, puis délivre partiellement après encaissement', async () => {
+describe('Phase 4 — pharmacie → paiement pharmacie → délivrance', () => {
+  it('facture, bloque la délivrance avant paiement, refuse l’encaissement réception, puis délivre après paiement pharmacie', async () => {
     const ctx = await seedFlow();
 
     const confirmed = await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/quote/confirm`).set(bearer(ctx.pharmacist.token)).send({});
@@ -117,19 +117,30 @@ describe('Phase 4 — pharmacie → caisse → délivrance', () => {
     const doubleConfirm = await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/quote/confirm`).set(bearer(ctx.pharmacist.token)).send({});
     expect(doubleConfirm.status).toBe(409);
 
-    const paid = await request(app).patch(`/api/billing/invoices/${confirmed.body.pharmacyInvoiceId}/pay`).set(bearer(ctx.receptionist.token)).send({
+    const receptionDenied = await request(app).patch(`/api/billing/invoices/${confirmed.body.pharmacyInvoiceId}/pay`).set(bearer(ctx.receptionist.token)).send({
       paymentMethod: 'cash',
-      paymentReference: 'CAISSE-PHARMA-1',
+      paymentReference: 'CAISSE-RECEPTION',
+    });
+    expect(receptionDenied.status).toBe(403);
+    expect(receptionDenied.body.code).toBe('PAY_AT_PHARMACY');
+
+    const receptionList = await request(app).get('/api/billing/invoices').set(bearer(ctx.receptionist.token));
+    expect(receptionList.status).toBe(200);
+    expect(receptionList.body.data.some((row: { id: string }) => row.id === confirmed.body.pharmacyInvoiceId)).toBe(false);
+
+    const paid = await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/pay`).set(bearer(ctx.pharmacist.token)).send({
+      paymentMethod: 'cash',
+      paymentReference: 'PHARMA-CAISSE-1',
     });
     expect(paid.status).toBe(200);
-    expect(paid.body.status).toBe('paid');
-    expect(paid.body.pharmacyDispenseReady).toBe(true);
+    expect(paid.body.billingStatus).toBe('paid');
+    expect(paid.body.dispenseAuthorizedAt).toBeTruthy();
 
-    const doublePay = await request(app).patch(`/api/billing/invoices/${confirmed.body.pharmacyInvoiceId}/pay`).set(bearer(ctx.receptionist.token)).send({
+    const doublePay = await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/pay`).set(bearer(ctx.pharmacist.token)).send({
       paymentMethod: 'cash',
     });
     expect(doublePay.status).toBe(200);
-    expect(doublePay.body.status).toBe('paid');
+    expect(doublePay.body.billingStatus).toBe('paid');
 
     const inbox = await request(app).get('/api/prescriptions').set(bearer(ctx.pharmacist.token));
     const row = inbox.body.find((item: { id: string }) => item.id === ctx.prescriptionId);
@@ -174,7 +185,7 @@ describe('Phase 4 — pharmacie → caisse → délivrance', () => {
     expect(invoices.filter((entry) => entry.status === 'paid')).toHaveLength(1);
     expect(invoices[0].total).toBe(360);
 
-    const outsiderPay = await request(app).patch(`/api/billing/invoices/${confirmed.body.pharmacyInvoiceId}/pay`).set(bearer(ctx.outsider.token)).send({
+    const outsiderPay = await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/pay`).set(bearer(ctx.outsider.token)).send({
       paymentMethod: 'cash',
     });
     expect(outsiderPay.status).toBe(404);
@@ -190,7 +201,7 @@ describe('Phase 4 — pharmacie → caisse → délivrance', () => {
     });
     expect(confirmed.status).toBe(200);
 
-    await request(app).patch(`/api/billing/invoices/${confirmed.body.pharmacyInvoiceId}/pay`).set(bearer(ctx.receptionist.token)).send({
+    await request(app).post(`/api/prescriptions/${ctx.prescriptionId}/pay`).set(bearer(ctx.pharmacist.token)).send({
       paymentMethod: 'cash',
     });
 

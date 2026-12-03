@@ -159,6 +159,9 @@ export const confirmPrescriptionQuote = asyncHandler(async (req: Request, res: R
 export const cancelPrescriptionBilling = asyncHandler(async (req: Request, res: Response) => {
   res.json(await prescriptions.cancelBillingDto(auth(req), org(req), req.params.id, req.body || {}, req.ip));
 });
+export const payPharmacyPrescription = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await prescriptions.payPharmacyDto(auth(req), org(req), req.params.id, req.body, req.ip));
+});
 export const updatePrescriptionItemStatus = asyncHandler(async (req: Request, res: Response) => {
   res.json(await prescriptions.updatePrescriptionItemStatus(auth(req), org(req), req.params.id, req.params.itemId, req.body, req.ip));
 });

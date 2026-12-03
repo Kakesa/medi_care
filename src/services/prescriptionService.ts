@@ -253,6 +253,10 @@ class PrescriptionService {
     return httpClient.post<PrescriptionRecord>(`/prescriptions/${id}/billing/cancel`, data || {});
   }
 
+  pay(id: string, data: { paymentMethod: 'cash' | 'card' | 'transfer' | 'insurance'; paymentReference?: string }) {
+    return httpClient.post<PrescriptionRecord>(`/prescriptions/${id}/pay`, data);
+  }
+
   updateItemStatus(id: string, itemId: string, data: { status: 'active' | 'suspended' | 'completed' | 'interrupted'; reason: string }) {
     return httpClient.patch<PrescriptionRecord>(`/prescriptions/${id}/items/${itemId}/status`, data);
   }

@@ -95,3 +95,8 @@ export const confirmQuoteSchema = envelope(z.object({
 export const cancelBillingSchema = envelope(z.object({
   reason: z.string().trim().min(3).max(500).optional(),
 }), empty, paramsId);
+
+export const payPharmacySchema = envelope(z.object({
+  paymentMethod: z.enum(['cash', 'card', 'transfer', 'insurance']),
+  paymentReference: z.string().trim().max(80).optional(),
+}), empty, paramsId);

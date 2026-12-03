@@ -23,6 +23,7 @@ import {
   assertDispenseAuthorized,
   cancelPrescriptionBilling,
   confirmPrescriptionQuote,
+  payPharmacyPrescription,
   markLineChargePerformed,
 } from './prescriptionBilling.service.js';
 
@@ -791,6 +792,17 @@ export async function cancelBillingDto(
   ip?: string,
 ) {
   const row = await cancelPrescriptionBilling(actor, organizationId, id, body.reason || 'Annulation', ip);
+  return toDto(row);
+}
+
+export async function payPharmacyDto(
+  actor: AuthContext,
+  organizationId: string,
+  id: string,
+  body: { paymentMethod: 'cash' | 'card' | 'transfer' | 'insurance'; paymentReference?: string },
+  ip?: string,
+) {
+  const row = await payPharmacyPrescription(actor, organizationId, id, body.paymentMethod, ip, body.paymentReference);
   return toDto(row);
 }
 

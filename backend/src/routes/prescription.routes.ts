@@ -13,6 +13,7 @@ import {
   dispenseSchema,
   listPrescriptionsSchema,
   parseLineSchema,
+  payPharmacySchema,
   prescriptionItemStatusSchema,
   prescriptionParamsSchema,
   unavailableSchema,
@@ -37,6 +38,7 @@ router.get('/:id/quote', requireRoles(...readers), validate(prescriptionParamsSc
 router.post('/:id/quote/refresh', requireRoles(...readers), validate(prescriptionParamsSchema), lab.refreshPrescriptionQuote);
 router.post('/:id/quote/confirm', requireRoles(...pharmacy), validate(confirmQuoteSchema), lab.confirmPrescriptionQuote);
 router.post('/:id/billing/cancel', requireRoles(...pharmacy), validate(cancelBillingSchema), lab.cancelPrescriptionBilling);
+router.post('/:id/pay', requireRoles(...pharmacy), validate(payPharmacySchema), lab.payPharmacyPrescription);
 router.patch('/:id/items/:itemId/status', requireRoles(...prescribers), validate(prescriptionItemStatusSchema), lab.updatePrescriptionItemStatus);
 router.post('/:id/prepare', requireRoles(...pharmacy), validate(prescriptionParamsSchema), lab.preparePrescription);
 router.post('/:id/dispense', requireRoles(...pharmacy), validate(dispenseSchema), lab.dispensePrescription);

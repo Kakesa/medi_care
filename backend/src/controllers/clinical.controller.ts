@@ -204,7 +204,7 @@ export const billingPatients = asyncHandler(async (req: Request, res: Response) 
   res.json(await billingService.billingPatients(org(req)));
 });
 export const listInvoices = asyncHandler(async (req: Request, res: Response) => {
-  res.json(await billingService.listInvoices(org(req), req.query as never));
+  res.json(await billingService.listInvoices(org(req), req.query as never, auth(req)));
 });
 export const myInvoices = asyncHandler(async (req: Request, res: Response) => {
   res.json(await billingService.listMyInvoices(auth(req), org(req)));

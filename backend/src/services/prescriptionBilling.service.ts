@@ -9,11 +9,26 @@ import { ApiError } from '../utils/ApiError.js';
 import type { AuthContext } from '../types/express.js';
 import { requireOwned } from './access.service.js';
 import { recordAudit } from './audit.service.js';
-import { finalizeInvoice } from './billing.service.js';
+import { finalizeInvoice, payInvoice } from './billing.service.js';
 import { openDraftInvoice, recordCharge, syncOriginStatus } from './charge.service.js';
 import { organizationCurrency } from './catalog.service.js';
 import { notifyRoles, notifyUser } from './notification.service.js';
 import { analyzePrescriptionDocument } from './prescriptionQuote.service.js';
+
+export function isPharmacyOnlyInvoice(invoice: {
+  items?: Array<{ originModule?: string | null; source?: string | null; category?: string | null }>;
+  notes?: string | null;
+}) {
+  const items = invoice.items || [];
+  if (!items.length) {
+    return Boolean(invoice.notes?.toLowerCase().includes('ordonnance pharmaceutique'));
+  }
+  return items.every((item) =>
+    item.originModule === 'pharmacy'
+    || item.source === 'pharmacy'
+    || String(item.category || '').toUpperCase() === 'MEDICAMENT'
+  );
+}
 
 async function notifyPatientForPrescription(
   organizationId: string,
@@ -188,17 +203,17 @@ export async function confirmPrescriptionQuote(
 
   await notifyRoles({
     organizationId,
-    roles: [ROLES.RECEPTIONIST, ROLES.ACCOUNTANT, ROLES.HOSPITAL_ADMIN],
-    type: 'billing',
-    relatedId: finalized.id,
-    title: 'Facture pharmacie à encaisser',
-    message: `${row.patientName} : ordonnance ${row.pharmacyInvoiceNumber || finalized.invoiceNumber} — ${row.quoteTotal} ${currency}.`,
+    roles: [ROLES.PHARMACIST, ROLES.HOSPITAL_ADMIN],
+    type: 'pharmacy',
+    relatedId: row.id,
+    title: 'Facture médicaments à encaisser à la pharmacie',
+    message: `${row.patientName} : ordonnance ${row.pharmacyInvoiceNumber || finalized.invoiceNumber} — ${row.quoteTotal} ${currency} (paiement à la pharmacie).`,
   });
   await notifyPatientForPrescription(
     organizationId,
     row.patientId,
     'Montant de votre ordonnance confirmé',
-    `Votre ordonnance est facturée (${finalized.invoiceNumber}). Montant à payer : ${row.quoteTotal} ${currency}.`,
+    `Votre ordonnance est facturée (${finalized.invoiceNumber}). Montant à payer à la pharmacie : ${row.quoteTotal} ${currency}.`,
     row.id,
     'billing',
   );
@@ -216,6 +231,51 @@ export async function confirmPrescriptionQuote(
   });
 
   return row;
+}
+
+/** Encaissement des médicaments directement à la pharmacie (indépendant de la caisse réception). */
+export async function payPharmacyPrescription(
+  actor: AuthContext,
+  organizationId: string,
+  id: string,
+  paymentMethod: 'cash' | 'card' | 'transfer' | 'insurance',
+  ip?: string,
+  paymentReference?: string,
+) {
+  const row = await requireOwned(Prescription, id, organizationId, actor, 'prescription', ip);
+  if (!row.pharmacyInvoiceId) {
+    throw new ApiError(409, 'Aucune facture pharmacie à encaisser pour cette ordonnance', 'NO_PHARMACY_INVOICE');
+  }
+  if (row.billingStatus === 'cancelled') {
+    throw new ApiError(409, 'Ordonnance annulée — paiement impossible', 'PRESCRIPTION_CANCELLED');
+  }
+  if (row.billingStatus === 'paid' && row.dispenseAuthorizedAt) {
+    return row;
+  }
+
+  const invoice = await payInvoice(
+    actor,
+    organizationId,
+    String(row.pharmacyInvoiceId),
+    paymentMethod,
+    ip,
+    paymentReference,
+  );
+  await authorizeDispenseForPaidInvoice(actor, organizationId, String(row.pharmacyInvoiceId));
+  const refreshed = await Prescription.findById(row._id);
+  if (!refreshed) throw new ApiError(404, 'Ordonnance introuvable', 'NOT_FOUND');
+  await recordAudit({
+    actorId: actor.id,
+    actorRole: actor.role,
+    organizationId,
+    action: 'PHARMACY_INVOICE_PAID',
+    resourceType: 'prescription',
+    resourceId: row.id,
+    success: true,
+    ip,
+    metadata: { invoiceId: invoice.id, paymentMethod, total: invoice.total },
+  });
+  return refreshed;
 }
 
 export async function authorizeDispenseForPaidInvoice(
@@ -317,7 +377,7 @@ export async function cancelPrescriptionBilling(
   if (row.pharmacyInvoiceId) {
     const invoice = await Invoice.findOne({ _id: row.pharmacyInvoiceId, organizationId });
     if (invoice?.status === 'paid') {
-      throw new ApiError(409, 'Annulez ou remboursez d\'abord via la caisse — facture déjà payée', 'INVOICE_PAID');
+      throw new ApiError(409, 'Annulez ou remboursez d\'abord la facture pharmacie déjà payée', 'INVOICE_PAID');
     }
     if (invoice && (invoice.status === 'draft' || invoice.status === 'pending' || invoice.status === 'overdue')) {
       invoice.status = 'cancelled';

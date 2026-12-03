@@ -1,3 +1,4 @@
+import { ROLES } from '../config/permissions.js';
 import { resolveCategory } from '../domain/billingCategories.js';
 import { BillableService } from '../models/BillableService.js';
 import { Invoice } from '../models/Invoice.js';
@@ -217,7 +218,8 @@ export async function listMyInvoices(actor: AuthContext, organizationId: string)
 
 export async function listInvoices(
   organizationId: string,
-  query: { page?: number; limit?: number; status?: string; patientId?: string; startDate?: string; endDate?: string }
+  query: { page?: number; limit?: number; status?: string; patientId?: string; startDate?: string; endDate?: string },
+  actor?: AuthContext,
 ) {
   await markOverdue(organizationId);
   const { page, limit, skip } = readPagination(query);
@@ -229,6 +231,15 @@ export async function listInvoices(
     if (query.startDate) date.$gte = utcDayBounds(query.startDate).start;
     if (query.endDate) date.$lt = utcDayBounds(query.endDate).end;
     filter.date = date;
+  }
+  // La réception ne gère pas les factures médicaments (paiement à la pharmacie).
+  if (actor?.role === ROLES.RECEPTIONIST) {
+    filter.$nor = [
+      { 'items.originModule': 'pharmacy' },
+      { 'items.source': 'pharmacy' },
+      { 'items.category': 'MEDICAMENT' },
+      { notes: /ordonnance pharmaceutique/i },
+    ];
   }
   const [rows, total] = await Promise.all([
     Invoice.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
@@ -322,6 +333,13 @@ export async function payInvoice(
   }
   if (row.status === 'cancelled') {
     throw new ApiError(409, 'Une facture annulée ne peut pas être encaissée', 'INVOICE_LOCKED');
+  }
+  // Les médicaments se paient à la pharmacie, pas à la réception.
+  if (actor.role === ROLES.RECEPTIONIST) {
+    const { isPharmacyOnlyInvoice } = await import('./prescriptionBilling.service.js');
+    if (isPharmacyOnlyInvoice(row)) {
+      throw new ApiError(403, 'Cette facture de médicaments doit être encaissée à la pharmacie', 'PAY_AT_PHARMACY');
+    }
   }
   row.status = 'paid';
   row.paymentMethod = paymentMethod;

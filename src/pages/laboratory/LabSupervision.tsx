@@ -16,10 +16,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAckExamResults } from "@/contexts/WorkBadgeContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
-import { labActionLabel, labOriginLabel, labService, labStatusLabels, type LabExam, type LabStatus } from "@/services/labService";
-import { userAdminService } from "@/services/userAdminService";
+import { labActionLabel, labOriginLabel, labService, labStatusLabels, type LabExam } from "@/services/labService";
 
-const groups: LabStatus[] = ["EN_ATTENTE_VALIDATION", "EN_COURS", "CORRECTION_DEMANDEE", "REJETE", "VALIDE", "EN_ATTENTE"];
 const patientsPerPage = 10;
 const paymentLabels: Record<string, string> = {
   unbilled: "Sans facture",
@@ -30,12 +28,99 @@ const paymentLabels: Record<string, string> = {
   cancelled: "Annulé",
 };
 
+type PeriodKey = "day" | "week" | "month" | "year";
+
+function isoDate(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function todayRange() {
+  const today = isoDate(new Date());
+  return { from: today, to: today };
+}
+
+function weekRange() {
+  const now = new Date();
+  const day = now.getDay();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  return { from: isoDate(monday), to: isoDate(sunday) };
+}
+
+function monthRange() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return { from: isoDate(start), to: isoDate(end) };
+}
+
+function yearRange() {
+  const now = new Date();
+  return { from: `${now.getFullYear()}-01-01`, to: `${now.getFullYear()}-12-31` };
+}
+
+function periodPreset(key: PeriodKey) {
+  if (key === "day") return todayRange();
+  if (key === "week") return weekRange();
+  if (key === "month") return monthRange();
+  return yearRange();
+}
+
+function dateKey(value?: string | null) {
+  if (!value) return "";
+  return value.slice(0, 10);
+}
+
+function inRange(value: string | undefined, from: string, to: string) {
+  const key = dateKey(value);
+  if (!key) return false;
+  return key >= from && key <= to;
+}
+
+function formatShortDate(value: string) {
+  const key = dateKey(value);
+  if (!key) return "—";
+  return new Date(`${key}T12:00:00`).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function examActivityDate(exam: LabExam) {
+  const submitted = exam.versions
+    .map((version) => version.submittedAt)
+    .filter(Boolean)
+    .map((value) => dateKey(value))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  if (submitted) return submitted;
+  const historyAt = exam.history
+    .map((entry) => entry.at)
+    .filter(Boolean)
+    .map((value) => dateKey(value))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  return historyAt || dateKey(exam.date);
+}
+
 function awaitingCount(exams: LabExam[]) {
   return exams.filter((exam) => exam.labStatus === "EN_ATTENTE_VALIDATION").length;
 }
 
 export default function LabSupervision() {
   const { toast } = useToast();
+  const initial = monthRange();
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const [applied, setApplied] = useState(initial);
+  const [activePeriod, setActivePeriod] = useState<PeriodKey | "custom">("month");
   const [rows, setRows] = useState<LabExam[]>([]);
   const [selected, setSelected] = useState<LabExam | null>(null);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -46,7 +131,6 @@ export default function LabSupervision() {
       : [],
   );
   const [comment, setComment] = useState("");
-  const [account, setAccount] = useState({ firstName: "", lastName: "", email: "" });
 
   const load = async () => {
     try {
@@ -57,6 +141,17 @@ export default function LabSupervision() {
   };
 
   useEffect(() => { void load(); }, []);
+
+  const apply = (range?: { from: string; to: string }, period: PeriodKey | "custom" = "custom") => {
+    const next = range ?? { from, to };
+    setFrom(next.from);
+    setTo(next.to);
+    setApplied(next);
+    setActivePeriod(period);
+    setCurrentPage(1);
+    setSelectedPatientId(null);
+    setSelected(null);
+  };
 
   const open = async (id: string) => {
     try {
@@ -84,26 +179,21 @@ export default function LabSupervision() {
     }
   };
 
-  const invite = async () => {
-    try {
-      await userAdminService.create({ ...account, role: "LABORANTIN" });
-      setAccount({ firstName: "", lastName: "", email: "" });
-      toast({ title: "Laborantin invité", description: "Un mot de passe temporaire lui a été envoyé." });
-    } catch (error) {
-      toast({ variant: "destructive", title: "Invitation impossible", description: apiMessage(error) });
-    }
-  };
+  const filteredRows = useMemo(
+    () => rows.filter((row) => inRange(examActivityDate(row), applied.from, applied.to)),
+    [rows, applied],
+  );
 
   const newResults = useMemo(
-    () => rows
+    () => filteredRows
       .filter((row) => row.labStatus === "EN_ATTENTE_VALIDATION")
       .sort((a, b) => a.patientName.localeCompare(b.patientName, "fr", { sensitivity: "base" })
         || a.name.localeCompare(b.name, "fr", { sensitivity: "base" })),
-    [rows],
+    [filteredRows],
   );
 
   const patients = useMemo(() => {
-    const byPatient = rows.reduce((grouped, row) => {
+    const byPatient = filteredRows.reduce((grouped, row) => {
       const current = grouped.get(row.patientId) || {
         id: row.patientId,
         name: row.patientName,
@@ -120,11 +210,12 @@ export default function LabSupervision() {
       if (aNew !== bNew) return bNew - aNew;
       return a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
     });
-  }, [rows]);
+  }, [filteredRows]);
 
   const pageCount = Math.ceil(patients.length / patientsPerPage);
   const activePage = Math.min(currentPage, Math.max(pageCount, 1));
   const pagePatients = patients.slice((activePage - 1) * patientsPerPage, activePage * patientsPerPage);
+  const periodLabel = `${formatShortDate(applied.from)} → ${formatShortDate(applied.to)}`;
 
   const changePage = (page: number) => {
     setCurrentPage(page);
@@ -138,19 +229,55 @@ export default function LabSupervision() {
         <h1 className="text-3xl font-bold">Supervision du laboratoire</h1>
         <p className="mt-1 text-muted-foreground">L&apos;administrateur valide les résultats. Le paiement de l&apos;examen reste une opération distincte.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {groups.map((status) => (
-          <Card key={status}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{labStatusLabels[status]}</p><p className="text-2xl font-bold">{rows.filter((row) => row.labStatus === status || (status === "EN_COURS" && row.labStatus === "BROUILLON")).length}</p></CardContent></Card>
-        ))}
-      </div>
+
       <Card>
-        <CardContent className="grid gap-3 p-4 sm:grid-cols-4">
-          <div className="space-y-2"><Label>Prénom</Label><Input value={account.firstName} onChange={(event) => setAccount({ ...account, firstName: event.target.value })} /></div>
-          <div className="space-y-2"><Label>Nom</Label><Input value={account.lastName} onChange={(event) => setAccount({ ...account, lastName: event.target.value })} /></div>
-          <div className="space-y-2"><Label>E-mail</Label><Input value={account.email} onChange={(event) => setAccount({ ...account, email: event.target.value })} /></div>
-          <div className="flex items-end"><Button className="w-full" onClick={() => void invite()}>Inviter un laborantin</Button></div>
+        <CardContent className="grid gap-3 p-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+          <div className="space-y-2">
+            <Label htmlFor="supervision-from">Date de début</Label>
+            <Input
+              id="supervision-from"
+              type="date"
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value);
+                setActivePeriod("custom");
+              }}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="supervision-to">Date de fin</Label>
+            <Input
+              id="supervision-to"
+              type="date"
+              value={to}
+              onChange={(event) => {
+                setTo(event.target.value);
+                setActivePeriod("custom");
+              }}
+            />
+          </div>
+          <Button type="button" onClick={() => apply({ from, to }, "custom")}>Filtrer</Button>
+          <div className="flex flex-wrap gap-2 lg:col-span-3">
+            {([
+              ["day", "Jour"],
+              ["week", "Semaine"],
+              ["month", "Mois"],
+              ["year", "Année"],
+            ] as const).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                variant={activePeriod === key ? "default" : "secondary"}
+                onClick={() => apply(periodPreset(key), key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground lg:col-span-3">Période affichée : {periodLabel}</p>
         </CardContent>
       </Card>
+
       <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
         <div className="space-y-3">
           <Card className="border-primary/30 bg-primary/5">
@@ -165,7 +292,7 @@ export default function LabSupervision() {
                 <Badge variant="default">{newResults.length}</Badge>
               </div>
               {newResults.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Aucun nouveau résultat à valider.</p>
+                <p className="text-sm text-muted-foreground">Aucun nouveau résultat à valider sur cette période.</p>
               ) : (
                 <div className="space-y-2">
                   {newResults.map((exam) => (
@@ -196,6 +323,9 @@ export default function LabSupervision() {
           </Card>
 
           <div className="grid gap-3 sm:grid-cols-2">
+            {pagePatients.length === 0 && (
+              <p className="col-span-full text-sm text-muted-foreground">Aucun patient sur cette période.</p>
+            )}
             {pagePatients.map((patient) => {
               const patientExams = [...patient.exams].sort((a, b) => {
                 const aNew = a.labStatus === "EN_ATTENTE_VALIDATION" ? 1 : 0;

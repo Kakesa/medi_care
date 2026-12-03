@@ -10,6 +10,7 @@ import { Personnel } from '../models/Personnel.js';
 import { Prescription } from '../models/Prescription.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
+import { dateOnly } from '../utils/dates.js';
 import type { AuthContext } from '../types/express.js';
 import { ownPatientId, requireOwned, requireVisiblePatient } from './access.service.js';
 import { recordCharge } from './charge.service.js';
@@ -138,12 +139,122 @@ async function actorName(actor: AuthContext) {
   return `${title}${user.firstName} ${user.lastName}`;
 }
 
+function facilityToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Kinshasa',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function parseDurationDays(value?: string | null) {
+  if (!value) return null;
+  const match = value.match(/(\d+(?:[.,]\d+)?)\s*j(?:ours?)?\b/i)
+    || value.match(/pendant\s+(\d+(?:[.,]\d+)?)/i)
+    || value.match(/(\d+(?:[.,]\d+)?)\s*jours?\b/i);
+  if (!match) return null;
+  const days = Number(String(match[1]).replace(',', '.'));
+  return Number.isFinite(days) && days > 0 ? Math.floor(days) : null;
+}
+
+function addDaysInclusive(start: string, days: number) {
+  const date = new Date(`${start}T12:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + Math.max(1, days) - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function resolveTreatmentEndDate(
+  item: {
+    treatmentStartDate?: string | null;
+    treatmentEndDate?: string | null;
+    duration?: string | null;
+    posology?: string | null;
+    analysis?: { durationDays?: number | null } | null;
+  },
+  fallbackStart?: string | null,
+) {
+  if (item.treatmentEndDate) return item.treatmentEndDate;
+  const start = item.treatmentStartDate || fallbackStart || undefined;
+  if (!start) return undefined;
+  const days = item.analysis?.durationDays ?? parseDurationDays(item.duration) ?? parseDurationDays(item.posology);
+  if (!days || days < 1) return undefined;
+  return addDaysInclusive(start, days);
+}
+
+export async function autoCompleteExpiredTreatments(
+  organizationId: string,
+  rows: Array<InstanceType<typeof Prescription>>,
+) {
+  const today = facilityToday();
+  const now = new Date();
+  const reason = 'Fin automatique de la période de traitement';
+  for (const prescription of rows) {
+    if (prescription.status !== 'validated') continue;
+    let changed = false;
+    for (const item of prescription.items) {
+      const current = item.treatmentStatus ?? 'active';
+      if (current === 'completed' || current === 'interrupted') continue;
+      if (current !== 'active' && current !== 'suspended') continue;
+
+      const fallbackStart = dateOnly(prescription.validatedAt) || dateOnly(prescription.createdAt);
+      const end = resolveTreatmentEndDate(item, fallbackStart);
+      if (!end || end >= today) continue;
+
+      item.treatmentStatus = 'completed';
+      if (!item.treatmentEndDate) item.treatmentEndDate = end;
+      item.treatmentStatusHistory = [
+        ...(item.treatmentStatusHistory || []),
+        {
+          status: 'completed',
+          changedAt: now,
+          changedBy: prescription.prescriberId,
+          reason,
+        },
+      ];
+      prescription.history = [
+        ...(prescription.history || []),
+        {
+          at: now,
+          userName: 'Système',
+          action: 'TRAITEMENT_COMPLETED',
+          comment: `${item.medication} · ${reason}`,
+        },
+      ];
+      await MedicationAdministration.updateMany({
+        organizationId,
+        prescriptionId: prescription._id,
+        prescriptionItemId: item._id,
+        scheduledAt: { $gte: now },
+        status: { $in: ['pending', 'suspended'] },
+      }, {
+        $set: { status: 'treatment_completed' },
+        $push: {
+          history: {
+            actorId: prescription.prescriberId,
+            action: 'TREATMENT_COMPLETED',
+            at: now,
+            reason,
+          },
+        },
+      });
+      changed = true;
+    }
+    if (changed) {
+      prescription.markModified('items');
+      prescription.markModified('history');
+      await prescription.save();
+    }
+  }
+}
+
 export async function listPrescriptions(actor: AuthContext, organizationId: string, query?: { patientId?: string; consultationId?: string }) {
   const filter: Record<string, unknown> = { organizationId };
   if (actor.role === ROLES.PHARMACIST) filter.status = 'validated';
   if (query?.patientId) filter.patientId = query.patientId;
   if (query?.consultationId) filter.consultationId = query.consultationId;
   const rows = await Prescription.find(filter).sort({ createdAt: -1 }).limit(200);
+  await autoCompleteExpiredTreatments(organizationId, rows);
   return rows.map((row) => toDto(row));
 }
 
@@ -293,6 +404,7 @@ export async function listMyPrescriptions(
   if (query?.billingStatus) filter.billingStatus = query.billingStatus;
   if (query?.pharmacyStatus) filter.pharmacyStatus = query.pharmacyStatus;
   const rows = await Prescription.find(filter).sort({ validatedAt: -1, createdAt: -1 }).limit(100);
+  await autoCompleteExpiredTreatments(organizationId, rows);
   const invoiceIds = rows.map((row) => row.pharmacyInvoiceId).filter(Boolean);
   const [invoices, organization] = await Promise.all([
     invoiceIds.length

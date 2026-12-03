@@ -31,7 +31,7 @@ export default function ClinicalPrescriptions() {
     }
   };
 
-  const updateTreatmentStatus = async (prescriptionId: string, itemId: string, status: 'active' | 'suspended' | 'completed' | 'interrupted') => {
+  const updateTreatmentStatus = async (prescriptionId: string, itemId: string, status: 'active' | 'suspended' | 'interrupted') => {
     const reason = window.prompt('Motif médical (obligatoire)')?.trim();
     if (!reason) return;
     try {
@@ -69,12 +69,11 @@ export default function ClinicalPrescriptions() {
                       {{ active: 'En cours', suspended: 'Suspendu', completed: 'Terminé', interrupted: 'Interrompu' }[line.treatmentStatus]}
                     </Badge>
                     {row.status === 'validated' && line.treatmentStatus !== 'completed' && line.treatmentStatus !== 'interrupted' && (
-                      <Select value={line.treatmentStatus} onValueChange={(status) => void updateTreatmentStatus(row.id, line.id, status as 'active' | 'suspended' | 'completed' | 'interrupted')}>
+                      <Select value={line.treatmentStatus} onValueChange={(status) => void updateTreatmentStatus(row.id, line.id, status as 'active' | 'suspended' | 'interrupted')}>
                         <SelectTrigger aria-label={`Statut du traitement ${line.medication}`} className="w-40"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="active">En cours</SelectItem>
                           <SelectItem value="suspended">Suspendre</SelectItem>
-                          <SelectItem value="completed">Terminer</SelectItem>
                           <SelectItem value="interrupted">Interrompre</SelectItem>
                         </SelectContent>
                       </Select>

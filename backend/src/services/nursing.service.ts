@@ -1307,10 +1307,12 @@ export async function listTreatmentRecords(
   const today = facilityToday();
   const [organization, prescriptions, stay, doctor] = await Promise.all([
     Organization.findById(organizationId).select('name address city phone email'),
-    Prescription.find({ organizationId, patientId: patient._id, status: 'validated' }).select('prescriberName items'),
+    Prescription.find({ organizationId, patientId: patient._id, status: 'validated' }),
     BedStay.findOne({ organizationId, patientId: patient._id }).sort({ admissionDate: -1 }).select('wardName bedNumber'),
     patient.primaryDoctorId ? User.findById(patient.primaryDoctorId).select('firstName lastName') : null,
   ]);
+  const { autoCompleteExpiredTreatments } = await import('./prescription.service.js');
+  await autoCompleteExpiredTreatments(organizationId, prescriptions);
 
   const finished = prescriptions.flatMap((prescription) => prescription.items.flatMap((item) => {
     const scheduled = Boolean(item.treatmentStartDate || item.treatmentEndDate || item.administrationTimes?.length);

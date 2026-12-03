@@ -15,7 +15,7 @@ import {
 } from '../validators/clinical.validator.js';
 
 const router = Router();
-const read = [ROLES.HOSPITAL_ADMIN, ROLES.DOCTOR, ROLES.NURSE, ROLES.PATIENT] as const;
+const read = [ROLES.HOSPITAL_ADMIN, ROLES.DOCTOR, ROLES.NURSE, ROLES.RECEPTIONIST, ROLES.PATIENT] as const;
 const write = [ROLES.HOSPITAL_ADMIN, ROLES.DOCTOR] as const;
 
 router.use(authenticate, requireTenant);

@@ -23,13 +23,6 @@ import {
   Building2,
   HeartPulse,
   CalendarClock,
-  Boxes,
-  ClipboardList,
-  ShoppingCart,
-  Tags,
-  Truck,
-  Wallet,
-  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,9 +32,7 @@ import type { UserRole } from "@/types";
 import { useWorkBadges } from "@/contexts/WorkBadgeContext";
 import { NavCount } from "./NavCount";
 
-const pharmacyRoles: UserRole[] = ['HOSPITAL_ADMIN', 'PHARMACIST'];
-
-export const allNavigation: { name: string; href: string; icon: typeof LayoutDashboard; roles: UserRole[] }[] = [
+export const allNavigation: { name: string; href: string; icon: typeof LayoutDashboard; roles: UserRole[]; matchPrefix?: boolean }[] = [
   { name: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, roles: ['SUPERADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST', 'NURSE', 'LABORANTIN', 'ACCOUNTANT', 'PHARMACIST', 'PATIENT'] },
   { name: "Réception", href: "/dashboard/reception", icon: UserPlus, roles: ['HOSPITAL_ADMIN', 'RECEPTIONIST'] },
   { name: "Personnel", href: "/dashboard/personnel", icon: Users, roles: ['HOSPITAL_ADMIN'] },
@@ -61,15 +52,7 @@ export const allNavigation: { name: string; href: string; icon: typeof LayoutDas
   { name: "Facturation", href: "/dashboard/billing", icon: FileText, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'] },
   { name: "Comptabilité", href: "/dashboard/accounting", icon: Landmark, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'] },
   { name: "Gestion des lits", href: "/dashboard/beds", icon: BedDouble, roles: ['HOSPITAL_ADMIN', 'RECEPTIONIST'] },
-  { name: "Vue d’ensemble", href: "/dashboard/pharmacy", icon: LayoutDashboard, roles: pharmacyRoles },
-  { name: "Produits", href: "/dashboard/pharmacy/produits", icon: Package, roles: pharmacyRoles },
-  { name: "Catégories", href: "/dashboard/pharmacy/categories", icon: Tags, roles: pharmacyRoles },
-  { name: "Stock et lots", href: "/dashboard/pharmacy/stock", icon: Boxes, roles: pharmacyRoles },
-  { name: "Approvisionnement", href: "/dashboard/pharmacy/approvisionnement", icon: ShoppingCart, roles: pharmacyRoles },
-  { name: "Fournisseurs", href: "/dashboard/pharmacy/fournisseurs", icon: Truck, roles: pharmacyRoles },
-  { name: "Ventes et délivrances", href: "/dashboard/pharmacy/ventes", icon: ClipboardList, roles: pharmacyRoles },
-  { name: "Dépenses", href: "/dashboard/pharmacy/depenses", icon: Wallet, roles: pharmacyRoles },
-  { name: "Rapports", href: "/dashboard/pharmacy/rapports", icon: BarChart3, roles: pharmacyRoles },
+  { name: "Pharmacie", href: "/dashboard/pharmacy", icon: Pill, roles: ['HOSPITAL_ADMIN', 'PHARMACIST'], matchPrefix: true },
   { name: "Supervision labo", href: "/dashboard/supervision-lab", icon: FlaskConical, roles: ['HOSPITAL_ADMIN'] },
   { name: "Consommables labo", href: "/dashboard/lab-consommables", icon: Package, roles: ['HOSPITAL_ADMIN', 'LABORANTIN'] },
   { name: "Demandes labo", href: "/dashboard/demandes-lab", icon: FlaskConical, roles: ['RECEPTIONIST'] },
@@ -140,7 +123,9 @@ export function Sidebar({ variant = "fixed", onNavigate, collapsed: collapsedPro
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 scrollbar-thin">
         <ul className="space-y-1">
           {navigation.map((item, index) => {
-            const isActive = location.pathname === item.href;
+            const isActive = item.matchPrefix
+              ? location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
+              : location.pathname === item.href;
             const count = badges[item.href] || 0;
             return (
               <li 

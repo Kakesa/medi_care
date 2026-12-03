@@ -35,15 +35,7 @@ const shortLabels: Record<string, string> = {
   "/dashboard/billing": "Factures",
   "/dashboard/accounting": "Compta",
   "/dashboard/beds": "Lits",
-  "/dashboard/pharmacy": "Vue d’ens.",
-  "/dashboard/pharmacy/produits": "Produits",
-  "/dashboard/pharmacy/categories": "Catég.",
-  "/dashboard/pharmacy/stock": "Stock",
-  "/dashboard/pharmacy/approvisionnement": "Appro.",
-  "/dashboard/pharmacy/fournisseurs": "Fourn.",
-  "/dashboard/pharmacy/ventes": "Ventes",
-  "/dashboard/pharmacy/depenses": "Dépenses",
-  "/dashboard/pharmacy/rapports": "Rapports",
+  "/dashboard/pharmacy": "Pharmacie",
   "/dashboard/profile": "Profil",
 };
 
@@ -66,14 +58,6 @@ const primaryOrder = [
   "/dashboard/accounting",
   "/dashboard/beds",
   "/dashboard/pharmacy",
-  "/dashboard/pharmacy/produits",
-  "/dashboard/pharmacy/categories",
-  "/dashboard/pharmacy/stock",
-  "/dashboard/pharmacy/approvisionnement",
-  "/dashboard/pharmacy/fournisseurs",
-  "/dashboard/pharmacy/ventes",
-  "/dashboard/pharmacy/depenses",
-  "/dashboard/pharmacy/rapports",
   "/dashboard/supervision-lab",
   "/dashboard/lab-consommables",
   "/dashboard/demandes-lab",
@@ -97,8 +81,11 @@ export function MobileTabBar() {
     .filter((item): item is (typeof available)[number] => Boolean(item));
   const tabs = ordered.slice(0, 4);
   const more = ordered.slice(4);
-  const isNavActive = (href: string) => location.pathname === href;
-  const moreActive = more.some((item) => isNavActive(item.href));
+  const isNavActive = (href: string, matchPrefix?: boolean) =>
+    matchPrefix
+      ? location.pathname === href || location.pathname.startsWith(`${href}/`)
+      : location.pathname === href;
+  const moreActive = more.some((item) => isNavActive(item.href, item.matchPrefix));
   const moreCount = more.reduce((sum, item) => sum + (badges[item.href] || 0), 0);
 
   const handleLogout = () => {
@@ -116,7 +103,7 @@ export function MobileTabBar() {
       >
         <div className="flex h-16 items-stretch">
           {tabs.map((item) => {
-            const active = isNavActive(item.href);
+            const active = isNavActive(item.href, item.matchPrefix);
             return (
               <Link
                 key={item.href}
@@ -164,7 +151,7 @@ export function MobileTabBar() {
           {more.length > 0 && (
             <div className="mt-4 grid min-h-0 flex-1 grid-cols-3 gap-3 overflow-y-auto">
               {more.map((item) => {
-                const active = isNavActive(item.href);
+                const active = isNavActive(item.href, item.matchPrefix);
                 return (
                   <Link
                     key={item.href}

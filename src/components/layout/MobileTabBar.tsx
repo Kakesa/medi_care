@@ -35,7 +35,15 @@ const shortLabels: Record<string, string> = {
   "/dashboard/billing": "Factures",
   "/dashboard/accounting": "Compta",
   "/dashboard/beds": "Lits",
-  "/dashboard/pharmacy": "Pharmacie",
+  "/dashboard/pharmacy": "Vue d’ens.",
+  "/dashboard/pharmacy/produits": "Produits",
+  "/dashboard/pharmacy/categories": "Catég.",
+  "/dashboard/pharmacy/stock": "Stock",
+  "/dashboard/pharmacy/approvisionnement": "Appro.",
+  "/dashboard/pharmacy/fournisseurs": "Fourn.",
+  "/dashboard/pharmacy/ventes": "Ventes",
+  "/dashboard/pharmacy/depenses": "Dépenses",
+  "/dashboard/pharmacy/rapports": "Rapports",
   "/dashboard/profile": "Profil",
 };
 
@@ -58,6 +66,14 @@ const primaryOrder = [
   "/dashboard/accounting",
   "/dashboard/beds",
   "/dashboard/pharmacy",
+  "/dashboard/pharmacy/produits",
+  "/dashboard/pharmacy/categories",
+  "/dashboard/pharmacy/stock",
+  "/dashboard/pharmacy/approvisionnement",
+  "/dashboard/pharmacy/fournisseurs",
+  "/dashboard/pharmacy/ventes",
+  "/dashboard/pharmacy/depenses",
+  "/dashboard/pharmacy/rapports",
   "/dashboard/supervision-lab",
   "/dashboard/lab-consommables",
   "/dashboard/demandes-lab",
@@ -81,10 +97,7 @@ export function MobileTabBar() {
     .filter((item): item is (typeof available)[number] => Boolean(item));
   const tabs = ordered.slice(0, 4);
   const more = ordered.slice(4);
-  const isNavActive = (href: string) =>
-    href === "/dashboard/pharmacy"
-      ? location.pathname === "/dashboard/pharmacy" || location.pathname.startsWith("/dashboard/pharmacy/")
-      : location.pathname === href;
+  const isNavActive = (href: string) => location.pathname === href;
   const moreActive = more.some((item) => isNavActive(item.href));
   const moreCount = more.reduce((sum, item) => sum + (badges[item.href] || 0), 0);
 

@@ -1,21 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import {
-  BarChart3,
-  Boxes,
-  ClipboardList,
-  LayoutDashboard,
-  Menu,
-  Package,
-  Pill,
-  ShoppingCart,
-  Tags,
-  Truck,
-  Wallet,
-  Landmark,
-  Users,
-  X,
-} from "lucide-react";
+import { ShoppingCart, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,8 +28,6 @@ import { pharmacyService } from "@/services/pharmacyService";
 import type { PharmacyOrder, PharmacyProduct } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
-import { cn } from "@/lib/utils";
-import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 type PharmacySection =
@@ -101,34 +84,11 @@ const titles: Record<PharmacySection, { title: string; subtitle: string }> = {
   rapports: { title: "Rapports", subtitle: "Indicateurs opérationnels et journal de caisse" },
 };
 
-type NavItem = {
-  id: PharmacySection;
-  label: string;
-  icon: typeof LayoutDashboard;
-  permission?: string;
-  anyOf?: string[];
-};
-
-const NAV_ITEMS: NavItem[] = [
-  { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
-  { id: "produits", label: "Produits", icon: Package },
-  { id: "categories", label: "Catégories", icon: Tags },
-  { id: "stock", label: "Stock et lots", icon: Boxes, permission: "pharmacy.stock.view" },
-  { id: "approvisionnement", label: "Approvisionnement", icon: ShoppingCart },
-  { id: "fournisseurs", label: "Fournisseurs", icon: Users, permission: "pharmacy.suppliers.view" },
-  { id: "ventes", label: "Ventes et délivrances", icon: ClipboardList, permission: "pharmacy.sales.create" },
-  { id: "depenses", label: "Dépenses", icon: Wallet, anyOf: ["pharmacy.expenses.view", "pharmacy.expenses.submit"] },
-  { id: "budget", label: "Budget", icon: Landmark, permission: "pharmacy.budget.view" },
-  { id: "rapports", label: "Rapports", icon: BarChart3, anyOf: ["pharmacy.reports.operations", "pharmacy.reports.financial"] },
-];
-
 export default function Pharmacy() {
   const { section } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const activeSection = sectionFromParam(section);
-  const [asideOpen, setAsideOpen] = useState(false);
   const [products, setProducts] = useState<PharmacyProduct[]>([]);
   const [orders, setOrders] = useState<PharmacyOrder[]>([]);
   const [isOrderDialogOpen, setIsOrderDialogOpen] = useState(false);
@@ -143,7 +103,6 @@ export default function Pharmacy() {
 
   const canManageProducts = permissions.includes("pharmacy.products.manage");
   const canApprovePurchase = permissions.includes("pharmacy.purchase.approve");
-  const hospitalName = user?.organization?.name || "Établissement hospitalier";
 
   useEffect(() => {
     if (!section) return;
@@ -175,15 +134,6 @@ export default function Pharmacy() {
   useEffect(() => {
     void loadPharmacy();
   }, []);
-
-  const visibleNav = useMemo(
-    () => NAV_ITEMS.filter((item) => {
-      if (item.permission) return permissions.includes(item.permission);
-      if (item.anyOf) return item.anyOf.some((perm) => permissions.includes(perm));
-      return true;
-    }),
-    [permissions],
-  );
 
   const handleOrderSubmit = async () => {
     if (!orderFormData.productId || orderFormData.quantity < 1) {
@@ -251,90 +201,11 @@ export default function Pharmacy() {
   const heading = titles[activeSection];
   const categoryFilter = searchParams.get("category") || undefined;
 
-  const goTo = (id: PharmacySection) => {
-    navigate(sectionPath[id]);
-    setAsideOpen(false);
-  };
-
-  const asideContent = (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-border/70 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <Pill className="h-5 w-5 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-foreground">Pharmacie</p>
-            <p className="truncate text-xs text-muted-foreground">{hospitalName}</p>
-          </div>
-        </div>
-      </div>
-
-      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
-        {visibleNav.map((item) => {
-          const active = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => goTo(item.id)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
-                active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <item.icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-    </div>
-  );
-
   return (
-    <div className="w-full min-w-0">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 lg:hidden">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Pharmacie</h1>
-          <p className="text-sm text-muted-foreground">{heading.title}</p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setAsideOpen(true)}>
-          <Menu className="mr-2 h-4 w-4" /> Menu pharmacie
-        </Button>
-      </div>
-
-      <div className="flex min-h-[70vh] gap-0 overflow-hidden rounded-2xl border border-border/70 bg-card lg:h-[calc(100dvh-8.5rem)] lg:min-h-0">
-        <aside className="sticky top-0 hidden h-full w-72 shrink-0 flex-col self-start overflow-hidden border-r border-border/70 bg-muted/20 lg:flex">
-          {asideContent}
-        </aside>
-
-        {asideOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <button
-              type="button"
-              className="absolute inset-0 bg-black/40"
-              aria-label="Fermer le menu pharmacie"
-              onClick={() => setAsideOpen(false)}
-            />
-            <aside className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-card shadow-xl">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                <p className="font-medium">Menu pharmacie</p>
-                <Button type="button" size="icon" variant="ghost" onClick={() => setAsideOpen(false)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">{asideContent}</div>
-            </aside>
-          </div>
-        )}
-
-        <main className="min-w-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 md:p-6">
+    <div className="w-full min-w-0 space-y-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="hidden text-3xl font-bold tracking-tight text-foreground lg:block">{heading.title}</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-foreground">{heading.title}</h1>
               <p className="text-muted-foreground">{heading.subtitle}</p>
             </div>
             {(activeSection === "approvisionnement" || activeSection === "produits") && (
@@ -486,8 +357,6 @@ export default function Pharmacy() {
           )}
 
           {activeSection === "rapports" && <PharmacyReportsPanel />}
-        </main>
-      </div>
     </div>
   );
 }

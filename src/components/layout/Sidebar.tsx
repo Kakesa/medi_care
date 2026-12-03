@@ -48,7 +48,7 @@ export const allNavigation: { name: string; href: string; icon: typeof LayoutDas
   { name: "Consultation", href: "/dashboard/consultations", icon: Stethoscope, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE', 'RECEPTIONIST'] },
   { name: "Examen", href: "/dashboard/examinations", icon: FlaskConical, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST', 'DOCTOR'] },
   { name: "Examen", href: "/dashboard/examen", icon: FlaskConical, roles: ['PATIENT'] },
-  { name: "Chirurgie", href: "/dashboard/surgery", icon: Scissors, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST', 'DOCTOR'] },
+  { name: "Chirurgie", href: "/dashboard/surgery", icon: Scissors, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'DOCTOR'] },
   { name: "Patient", href: "/dashboard/patients", icon: UserCircle, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST', 'NURSE'] },
   { name: "Gardes", href: "/dashboard/gardes", icon: CalendarClock, roles: ['HOSPITAL_ADMIN'] },
   { name: "Soins infirmiers", href: "/dashboard/nursing", icon: HeartPulse, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE'] },

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { pharmacyCategories } from "@/data/mockData";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
+import { labelExpenseStatus, labelLotStatus } from "@/lib/statusLabels";
 import {
   pharmacyService,
   type PharmacyBudget,
@@ -115,7 +116,7 @@ export function PharmacyStockLotsPanel({
               <p className="text-xs text-muted-foreground">Péremption {expiryLabel(lot.expiresAt)}</p>
             </div>
             <Badge variant={lot.status === "expired" || lot.status === "blocked" ? "destructive" : "secondary"}>
-              {lot.status}
+              {labelLotStatus(lot.status)}
             </Badge>
           </CardContent>
         </Card>
@@ -284,7 +285,7 @@ export function PharmacyExpensesPanel({
               <p className="text-sm text-muted-foreground">{row.category} · {formatMoney(row.amount, row.currency || currency)}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="secondary">{row.status}</Badge>
+              <Badge variant="secondary">{labelExpenseStatus(row.status)}</Badge>
               {canApprove && row.status === "requested" && (
                 <>
                   <Button size="sm" onClick={() => void pharmacyService.decideExpense(row.id, "approve").then(load)}>Approuver</Button>

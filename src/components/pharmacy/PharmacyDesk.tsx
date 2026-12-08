@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
+import { labelMovementStatus, labelRequestStatus } from "@/lib/statusLabels";
 import { pharmacyService } from "@/services/pharmacyService";
 import type { PharmacyProduct } from "@/types";
 import { toast } from "sonner";
@@ -119,7 +120,7 @@ export function PharmacyDesk({ products, currency, permissions, onChanged }: Pha
               <div key={request.id} className="flex items-center justify-between gap-3 text-sm">
                 <div>
                   <p className="font-medium">{request.number}</p>
-                  <p className="text-muted-foreground">{request.lines.map((line) => `${line.productName} × ${line.quantity}`).join(", ")} · {request.status}</p>
+                  <p className="text-muted-foreground">{request.lines.map((line) => `${line.productName} × ${line.quantity}`).join(", ")} · {labelRequestStatus(request.status)}</p>
                 </div>
                 {canApprove && request.status === "submitted" && (
                   <Button size="sm" variant="outline" onClick={() => decide(request.id)}>Approuver</Button>
@@ -133,7 +134,7 @@ export function PharmacyDesk({ products, currency, permissions, onChanged }: Pha
             <p className="font-medium">Derniers mouvements</p>
             {movements.slice(0, 6).map((movement) => (
               <p key={movement.id} className="text-sm text-muted-foreground">
-                {movement.type} · {movement.quantity} · {movement.quantityBefore} → {movement.quantityAfter} · {movement.status}
+                {movement.type} · {movement.quantity} · {movement.quantityBefore} → {movement.quantityAfter} · {labelMovementStatus(movement.status)}
               </p>
             ))}
           </CardContent>

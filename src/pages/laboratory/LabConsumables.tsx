@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
+import { labelProductStatus, labelRequestStatus } from "@/lib/statusLabels";
 import {
   labConsumableService,
   type LabConsumable,
@@ -374,7 +375,7 @@ export default function LabConsumables() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={item.quantity <= 0 ? "destructive" : item.quantity <= item.minStock ? "secondary" : "default"}>
-                      {item.status}
+                      {labelProductStatus(item.status)}
                     </Badge>
                     <Button type="button" size="sm" variant="outline" onClick={() => void openDetail(item)}>
                       Détail
@@ -534,7 +535,7 @@ export default function LabConsumables() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge variant={request.status === "pending" ? "secondary" : request.status === "rejected" ? "destructive" : "default"}>
-                        {request.status}
+                        {labelRequestStatus(request.status)}
                       </Badge>
                       {permissions.canValidateAdjustment && request.status === "pending" && (
                         <>

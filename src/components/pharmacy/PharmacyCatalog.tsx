@@ -25,6 +25,7 @@ import { pharmacyService, type PharmacyStockSheet } from "@/services/pharmacySer
 import type { PharmacyProduct } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { formatMoney } from "@/lib/money";
+import { labelLotStatus } from "@/lib/statusLabels";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -91,7 +92,7 @@ function printSheet(sheet: PharmacyStockSheet, currency: string) {
     <td>${escapeHtml(lot.supplierName || "—")}</td>
     <td class="num">${lot.quantityRemaining}/${lot.quantityReceived}</td>
     <td>${escapeHtml(formatDate(lot.expiresAt))}</td>
-    <td>${escapeHtml(lot.status)}</td>
+    <td>${escapeHtml(labelLotStatus(lot.status))}</td>
   </tr>`).join("");
   const rows = sheet.lines.map((line) => `<tr>
     <td>${escapeHtml(formatDate(line.date))}</td>
@@ -649,7 +650,7 @@ export function PharmacyCatalog({ currency, canManage, orderLabel, onOrder, onCh
                               </p>
                             </div>
                             <Badge variant={lot.status === "expired" || lot.status === "blocked" ? "destructive" : "secondary"}>
-                              {lot.status}
+                              {labelLotStatus(lot.status)}
                             </Badge>
                           </div>
                           <div className="mt-3 grid grid-cols-2 gap-2 text-sm">

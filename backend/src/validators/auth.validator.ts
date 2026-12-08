@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const passwordSchema = z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères').max(128);
 const website = z.string().max(0, 'Requête refusée').optional();
+const imageField = z
+  .string()
+  .max(2_200_000)
+  .refine((value) => value.startsWith('data:image/') || value.startsWith('https://'), 'Image invalide');
 
 export const loginSchema = z.object({
   body: z.object({
@@ -33,6 +37,7 @@ export const updateProfileSchema = z.object({
     lastName: z.string().min(1).max(80).optional(),
     email: z.string().email('Email invalide').max(160).optional(),
     phone: z.string().max(30).optional(),
+    avatar: imageField.optional(),
   }).strict(),
   query: z.object({}).strict().optional().default({}),
   params: z.object({}).strict().optional().default({}),

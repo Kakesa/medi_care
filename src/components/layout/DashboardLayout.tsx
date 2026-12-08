@@ -42,9 +42,17 @@ export function DashboardLayout() {
             <NotificationDropdown />
 
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
-                {user?.firstName?.[0]}{user?.lastName?.[0]}
-              </div>
+              {user?.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt=""
+                  className="h-9 w-9 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+                  {user?.firstName?.[0]}{user?.lastName?.[0]}
+                </div>
+              )}
               <div className="hidden md:block">
                 <p className="text-sm font-medium">{user?.firstName} {user?.lastName}</p>
                 <p className="text-xs text-muted-foreground">

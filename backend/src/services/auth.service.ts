@@ -8,6 +8,7 @@ import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { signAccessToken } from '../utils/tokens.js';
 import { recordAudit } from './audit.service.js';
+import { uploadImage } from './cloudinary.service.js';
 import { sendMail } from './mailer.js';
 import { removeAllPushSubscriptions } from './push.service.js';
 
@@ -36,6 +37,7 @@ export interface PublicUser {
   firstName: string;
   lastName: string;
   phone?: string;
+  avatar?: string;
   isActive: boolean;
   mustChangePassword: boolean;
   organizationId: string | null;
@@ -75,6 +77,7 @@ export async function toPublicUser(userId: string): Promise<PublicUser> {
     firstName: user.firstName,
     lastName: user.lastName,
     phone: user.phone || undefined,
+    avatar: user.avatar || undefined,
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword === true,
     organizationId: user.organizationId ? user.organizationId.toString() : null,
@@ -208,7 +211,7 @@ export async function registerPatient(
 
 export async function updateProfile(
   userId: string,
-  input: { firstName?: string; lastName?: string; email?: string; phone?: string }
+  input: { firstName?: string; lastName?: string; email?: string; phone?: string; avatar?: string }
 ) {
   const user = await User.findById(userId);
   if (!user) {
@@ -226,6 +229,9 @@ export async function updateProfile(
   if (input.firstName) user.firstName = input.firstName.trim();
   if (input.lastName) user.lastName = input.lastName.trim();
   if (input.phone !== undefined) user.phone = input.phone.trim();
+  if (input.avatar !== undefined) {
+    user.avatar = await uploadImage(input.avatar, 'hopecare/avatars');
+  }
   await user.save();
 
   if (user.role === ROLES.PATIENT) {

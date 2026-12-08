@@ -9,6 +9,7 @@ const userSchema = new Schema(
     firstName: { type: String, required: true, trim: true, maxlength: 80 },
     lastName: { type: String, required: true, trim: true, maxlength: 80 },
     phone: { type: String, trim: true, maxlength: 30 },
+    avatar: { type: String, trim: true, maxlength: 2048 },
     postName: { type: String, trim: true, maxlength: 80 },
     jobTitle: { type: String, trim: true, maxlength: 80 },
     isActive: { type: Boolean, default: true, required: true },
@@ -48,6 +49,7 @@ export interface UserDoc {
   firstName: string;
   lastName: string;
   phone?: string;
+  avatar?: string;
   postName?: string;
   jobTitle?: string;
   isActive: boolean;

@@ -18,7 +18,7 @@ interface AuthContextType {
     phone?: string;
     organizationSlug: string;
   }) => Promise<{ success: boolean; message: string }>;
-  updateProfile: (data: Partial<User>) => Promise<{ success: boolean; message: string }>;
+  updateProfile: (data: Partial<User>) => Promise<{ success: boolean; message: string; user?: User }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
 }
 
@@ -125,10 +125,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastName: data.lastName,
         email: data.email,
         phone: data.phone,
+        ...(data.avatar !== undefined ? { avatar: data.avatar } : {}),
       });
       setUser(updated);
       persistUser(updated);
-      return { success: true, message: 'Profil mis à jour' };
+      return { success: true, message: 'Profil mis à jour', user: updated };
     } catch (error) {
       return { success: false, message: errorMessage(error, 'Mise à jour impossible') };
     }

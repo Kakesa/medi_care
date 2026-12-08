@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { User, Mail, Phone, Lock, Save, Eye, EyeOff } from "lucide-react";
+import { Camera, User, Mail, Phone, Lock, Save, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,40 +11,76 @@ import { roleLabels } from "@/lib/roles";
 import { PushSettings } from "@/components/pwa/PushSettings";
 import { isEmail } from "@/lib/formChecks";
 
+function readImage(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Choisissez un fichier image"));
+      return;
+    }
+    if (file.size > 1_500_000) {
+      reject(new Error("L’image doit faire moins de 1,5 Mo"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Image illisible"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Profile() {
   const { toast } = useToast();
   const { user, updateProfile, changePassword } = useAuth();
-  
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [profileData, setProfileData] = useState({
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
     email: user?.email || "",
-    phone: user?.phone || ""
+    phone: user?.phone || "",
+    avatar: user?.avatar || "",
   });
-  
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar || "");
+  const [avatarDirty, setAvatarDirty] = useState(false);
+
   const [passwordData, setPasswordData] = useState({
     currentPassword: "",
     newPassword: "",
-    confirmPassword: ""
+    confirmPassword: "",
   });
-  
+
   const [showPasswords, setShowPasswords] = useState({
     current: false,
     new: false,
-    confirm: false
+    confirm: false,
   });
-  
+
   const [isUpdating, setIsUpdating] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const profileLock = useRef(false);
   const passwordLock = useRef(false);
 
   const handleProfileChange = (field: string, value: string) => {
-    setProfileData(prev => ({ ...prev, [field]: value }));
+    setProfileData((prev) => ({ ...prev, [field]: value }));
   };
 
   const handlePasswordChange = (field: string, value: string) => {
-    setPasswordData(prev => ({ ...prev, [field]: value }));
+    setPasswordData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleAvatarPick = async (file: File) => {
+    try {
+      const dataUrl = await readImage(file);
+      setAvatarPreview(dataUrl);
+      setProfileData((prev) => ({ ...prev, avatar: dataUrl }));
+      setAvatarDirty(true);
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Photo invalide",
+        description: error instanceof Error ? error.message : "Impossible de lire l’image",
+      });
+    }
   };
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
@@ -66,7 +102,21 @@ export default function Profile() {
     setIsUpdating(true);
 
     try {
-      const result = await updateProfile(profileData);
+      const result = await updateProfile({
+        firstName: profileData.firstName,
+        lastName: profileData.lastName,
+        email: profileData.email,
+        phone: profileData.phone,
+        ...(avatarDirty && profileData.avatar ? { avatar: profileData.avatar } : {}),
+      });
+
+      if (result.success) {
+        setAvatarDirty(false);
+        if (result.user?.avatar) {
+          setAvatarPreview(result.user.avatar);
+          setProfileData((prev) => ({ ...prev, avatar: result.user?.avatar || prev.avatar }));
+        }
+      }
 
       toast({
         variant: result.success ? "default" : "destructive",
@@ -81,7 +131,7 @@ export default function Profile() {
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (passwordData.newPassword !== passwordData.confirmPassword) {
       toast({
         variant: "destructive",
@@ -117,7 +167,7 @@ export default function Profile() {
         setPasswordData({
           currentPassword: "",
           newPassword: "",
-          confirmPassword: ""
+          confirmPassword: "",
         });
       }
     } finally {
@@ -126,9 +176,11 @@ export default function Profile() {
     }
   };
 
+  const displayAvatar = avatarPreview || user?.avatar;
+  const initials = `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`;
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="animate-fade-in">
         <h1 className="text-3xl font-bold text-foreground">Mon Profil</h1>
         <p className="mt-1 text-muted-foreground">
@@ -139,15 +191,53 @@ export default function Profile() {
       <PushSettings />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Profile info */}
         <Card className="p-6 animate-slide-up" style={{ animationDelay: "100ms" }}>
-          <div className="flex items-center gap-4 mb-6">
-            <div className="h-20 w-20 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-2xl font-bold">
-              {user?.firstName?.[0]}{user?.lastName?.[0]}
+          <div className="mb-6 flex items-center gap-4">
+            <div className="relative">
+              {displayAvatar ? (
+                <img
+                  src={displayAvatar}
+                  alt=""
+                  className="h-20 w-20 rounded-full object-cover ring-2 ring-primary/20"
+                />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-bold text-primary-foreground">
+                  {initials}
+                </div>
+              )}
+              <button
+                type="button"
+                className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border bg-background text-primary shadow-sm hover:bg-muted"
+                aria-label="Changer la photo de profil"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Camera className="h-4 w-4" />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void handleAvatarPick(file);
+                  event.target.value = "";
+                }}
+              />
             </div>
             <div>
               <h2 className="text-xl font-semibold">{user?.firstName} {user?.lastName}</h2>
               <p className="text-muted-foreground">{user ? roleLabels[user.role] : ""}</p>
+              <p className="mt-1 text-xs text-muted-foreground">JPG ou PNG · 1,5 Mo maximum</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Changer la photo
+              </Button>
             </div>
           </div>
 
@@ -218,10 +308,9 @@ export default function Profile() {
           </form>
         </Card>
 
-        {/* Password change */}
         <Card className="p-6 animate-slide-up" style={{ animationDelay: "200ms" }}>
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center">
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
               <Lock className="h-6 w-6 text-primary" />
             </div>
             <div>
@@ -243,7 +332,7 @@ export default function Profile() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPasswords(prev => ({ ...prev, current: !prev.current }))}
+                  onClick={() => setShowPasswords((prev) => ({ ...prev, current: !prev.current }))}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
                   {showPasswords.current ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -265,7 +354,7 @@ export default function Profile() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPasswords(prev => ({ ...prev, new: !prev.new }))}
+                  onClick={() => setShowPasswords((prev) => ({ ...prev, new: !prev.new }))}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
                   {showPasswords.new ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -285,7 +374,7 @@ export default function Profile() {
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPasswords(prev => ({ ...prev, confirm: !prev.confirm }))}
+                  onClick={() => setShowPasswords((prev) => ({ ...prev, confirm: !prev.confirm }))}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
                   {showPasswords.confirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

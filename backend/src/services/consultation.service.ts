@@ -9,6 +9,7 @@ import { recordAudit } from './audit.service.js';
 import { recordCharge, syncOriginStatus } from './charge.service.js';
 import { releaseCompletedConsultation } from './consultationHandoff.service.js';
 import { resolveClinicalDoctor } from './personnel.service.js';
+import { claimWaitingReception, completeOpenReception } from './reception.service.js';
 
 function cleanDate(value?: Date | '' | null) {
   if (value == null || value === '') {
@@ -186,6 +187,7 @@ export async function createConsultation(
       throw error;
     }
   }
+  await claimWaitingReception(organizationId, patient.id, doctor);
   await recordAudit({
     actorId: actor.id,
     actorRole: actor.role,
@@ -262,6 +264,9 @@ export async function updateConsultation(
   await row.save();
   if (row.status === 'completed') {
     await syncOriginStatus(actor, organizationId, 'consultation', row.id, 'performed', 'Consultation terminée', ip);
+  }
+  if (becomingComplete) {
+    await completeOpenReception(organizationId, row.patientId.toString());
   }
   const handoff = becomingComplete || (row.status === 'completed' && !row.handoffAt)
     ? await releaseCompletedConsultation(actor, organizationId, row, ip)

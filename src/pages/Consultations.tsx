@@ -63,13 +63,21 @@ import { examService, type ExamCatalogItem } from "@/services/examService";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
 import { prescriptionService } from "@/services/prescriptionService";
-import type { Consultation, Patient, Personnel } from "@/types";
+import { receptionService } from "@/services/receptionService";
+import type { Consultation, Patient, Personnel, Reception } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { blankLine, composeMedication, lineFromItem, linesFromText, prescriptionText, rhythmOf, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
 
 const statusConfig = {
   in_progress: { label: "En cours", color: "bg-warning/10 text-warning border-warning/20", icon: Clock },
   completed: { label: "Terminée", color: "bg-success/10 text-success border-success/20", icon: CheckCircle }
+};
+
+const priorityConfig = {
+  low: { label: "Faible", color: "bg-info/10 text-info border-info/20" },
+  medium: { label: "Moyen", color: "bg-warning/10 text-warning border-warning/20" },
+  high: { label: "Élevé", color: "bg-orange-500/10 text-orange-500 border-orange-500/20" },
+  urgent: { label: "Urgent", color: "bg-destructive/10 text-destructive border-destructive/20" },
 };
 
 function ageOf(date?: string) {
@@ -116,6 +124,7 @@ export default function Consultations() {
   const canWrite = user?.role === "HOSPITAL_ADMIN" || user?.role === "DOCTOR";
   const canDelete = user?.role === "HOSPITAL_ADMIN";
   const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [waitingQueue, setWaitingQueue] = useState<Reception[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Personnel[]>([]);
   const [examCatalog, setExamCatalog] = useState<ExamCatalogItem[]>([]);
@@ -123,6 +132,7 @@ export default function Consultations() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pendingReceptionId, setPendingReceptionId] = useState<string | null>(null);
   const [selectedConsultation, setSelectedConsultation] = useState<Consultation | null>(null);
   const [detailLines, setDetailLines] = useState<OrdonnanceLine[]>([blankLine()]);
   const [detailNotes, setDetailNotes] = useState("");
@@ -147,14 +157,16 @@ export default function Consultations() {
 
   const loadConsultations = async () => {
     try {
-      const [consultationResult, patientResult, doctorResult] = await Promise.all([
+      const [consultationResult, patientResult, doctorResult, waiting] = await Promise.all([
         consultationService.getAll({ limit: 100 }),
         patientService.getAll({ limit: 100 }),
         personnelService.getDoctors(),
+        receptionService.getWaiting().catch(() => [] as Reception[]),
       ]);
       setConsultations(consultationResult.data);
       setPatients(patientResult.data);
       setDoctors(doctorResult);
+      setWaitingQueue(waiting);
     } catch (error) {
       toast({ variant: "destructive", title: "Erreur", description: apiMessage(error) });
     }
@@ -185,20 +197,35 @@ export default function Consultations() {
   const closeForm = () => {
     setIsDialogOpen(false);
     setEditingId(null);
+    setPendingReceptionId(null);
     setExamQuery("");
     setFormData(emptyForm);
     setFormLines([blankLine()]);
     setFormRecommendations("");
   };
 
-  const openCreate = () => {
+  const openCreate = (prefill?: { patientId?: string; reason?: string; receptionId?: string }) => {
     const mine = user?.role === "DOCTOR" ? doctors.find((doctor) => doctor.userId === user.id) : undefined;
     setEditingId(null);
+    setPendingReceptionId(prefill?.receptionId || null);
     setExamQuery("");
-    setFormData({ ...emptyForm, doctorId: mine?.id || "" });
+    setFormData({
+      ...emptyForm,
+      patientId: prefill?.patientId || "",
+      doctorId: mine?.id || "",
+      plainte: prefill?.reason || "",
+    });
     setFormLines([blankLine()]);
     setFormRecommendations("");
     setIsDialogOpen(true);
+  };
+
+  const startFromWaiting = (entry: Reception) => {
+    openCreate({
+      patientId: entry.patientId,
+      reason: entry.reason,
+      receptionId: entry.id,
+    });
   };
 
   const loadOrdonnance = async (consultation: Consultation, target: "form" | "detail") => {
@@ -327,6 +354,13 @@ export default function Consultations() {
         ...(formRecommendations.trim() ? { recommendations: formRecommendations.trim() } : {}),
         items: itemsPayload(formLines),
       });
+      if (!editingId && pendingReceptionId && formData.doctorId) {
+        try {
+          await receptionService.assignDoctor(pendingReceptionId, formData.doctorId);
+        } catch {
+          // La création de consultation a déjà tenté de prendre la file d'attente côté serveur.
+        }
+      }
       toast({
         title: editingId ? "Consultation modifiée" : "Consultation créée",
         description: "L’ordonnance est enregistrée avec la consultation.",
@@ -401,7 +435,7 @@ export default function Consultations() {
           </p>
         </div>
         {canWrite && (
-          <Button variant="hero" size="sm" className="shrink-0 md:h-11 md:px-5" onClick={openCreate}>
+          <Button variant="hero" size="sm" className="shrink-0 md:h-11 md:px-5" onClick={() => openCreate()}>
             <Plus className="h-4 w-4 md:mr-2 md:h-5 md:w-5" />
             <span className="ml-1 md:ml-0">Nouvelle</span>
           </Button>
@@ -573,6 +607,46 @@ export default function Consultations() {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/* File d'attente réception */}
+      <Card className="mb-4 border-amber-200/80 bg-amber-50/60 p-4 dark:border-amber-900 dark:bg-amber-950/30">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Patients en attente</p>
+            <p className="text-xs text-muted-foreground">Enregistrés à la réception, prêts à être consultés</p>
+          </div>
+          <Badge variant="secondary">{waitingQueue.length}</Badge>
+        </div>
+        {waitingQueue.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucun patient en attente pour le moment.</p>
+        ) : (
+          <div className="space-y-2">
+            {waitingQueue.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/80 px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{entry.patientName}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {entry.arrivalTime} · {entry.reason}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className={priorityConfig[entry.priority].color}>
+                    {priorityConfig[entry.priority].label}
+                  </Badge>
+                  {canWrite && (
+                    <Button size="sm" onClick={() => startFromWaiting(entry)}>
+                      Consulter
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-3">

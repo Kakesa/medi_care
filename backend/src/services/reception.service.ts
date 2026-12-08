@@ -146,6 +146,36 @@ export async function waitingReception(organizationId: string) {
   return rows.map((row) => toReceptionDto(row));
 }
 
+export async function claimWaitingReception(
+  organizationId: string,
+  patientId: string,
+  doctor: { _id: unknown; firstName: string; lastName: string }
+) {
+  const row = await ReceptionEntry.findOne({
+    organizationId,
+    patientId,
+    status: 'waiting',
+  }).sort({ createdAt: 1 });
+  if (!row) return null;
+  row.set('doctorId', doctor._id);
+  row.assignedDoctor = `Dr. ${doctor.firstName} ${doctor.lastName}`;
+  row.status = 'in_consultation';
+  await row.save();
+  return toReceptionDto(row);
+}
+
+export async function completeOpenReception(organizationId: string, patientId: string) {
+  const row = await ReceptionEntry.findOne({
+    organizationId,
+    patientId,
+    status: { $in: ['waiting', 'in_consultation'] },
+  }).sort({ createdAt: -1 });
+  if (!row) return null;
+  row.status = 'completed';
+  await row.save();
+  return toReceptionDto(row);
+}
+
 export async function todayReceptionStats(organizationId: string) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);

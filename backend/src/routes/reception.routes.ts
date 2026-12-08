@@ -15,17 +15,19 @@ import {
 } from '../validators/clinical.validator.js';
 
 const router = Router();
-const roles = [ROLES.HOSPITAL_ADMIN, ROLES.RECEPTIONIST] as const;
+const deskRoles = [ROLES.HOSPITAL_ADMIN, ROLES.RECEPTIONIST] as const;
+const queueRoles = [ROLES.HOSPITAL_ADMIN, ROLES.RECEPTIONIST, ROLES.DOCTOR] as const;
 
-router.use(authenticate, requireTenant, requireRoles(...roles));
-router.get('/waiting', clinical.waitingReception);
-router.get('/stats/today', clinical.receptionStats);
-router.get('/', validate(listReceptionSchema), clinical.listReception);
-router.post('/', validate(createReceptionSchema), clinical.createReception);
-router.get('/:id', validate(receptionParamsSchema), clinical.getReception);
-router.put('/:id', validate(updateReceptionSchema), clinical.updateReception);
-router.patch('/:id/status', validate(receptionStatusSchema), clinical.updateReceptionStatus);
-router.patch('/:id/assign', validate(receptionAssignSchema), clinical.assignReception);
-router.delete('/:id', validate(receptionParamsSchema), clinical.cancelReception);
+router.use(authenticate, requireTenant);
+
+router.get('/waiting', requireRoles(...queueRoles), clinical.waitingReception);
+router.get('/stats/today', requireRoles(...deskRoles), clinical.receptionStats);
+router.get('/', requireRoles(...deskRoles), validate(listReceptionSchema), clinical.listReception);
+router.post('/', requireRoles(...deskRoles), validate(createReceptionSchema), clinical.createReception);
+router.get('/:id', requireRoles(...deskRoles), validate(receptionParamsSchema), clinical.getReception);
+router.put('/:id', requireRoles(...deskRoles), validate(updateReceptionSchema), clinical.updateReception);
+router.patch('/:id/status', requireRoles(...queueRoles), validate(receptionStatusSchema), clinical.updateReceptionStatus);
+router.patch('/:id/assign', requireRoles(...queueRoles), validate(receptionAssignSchema), clinical.assignReception);
+router.delete('/:id', requireRoles(...deskRoles), validate(receptionParamsSchema), clinical.cancelReception);
 
 export default router;

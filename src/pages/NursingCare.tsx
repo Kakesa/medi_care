@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, BedDouble, CalendarDays, CheckCircle2, ChevronDown, ClipboardList, Clock3,
+  Activity, AlertTriangle, BedDouble, CalendarDays, CheckCircle2, ClipboardList, Clock3,
   FileText, Pencil, Plus, Stethoscope, UserRound, XCircle,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -284,7 +284,6 @@ export default function NursingCarePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [error, setError] = useState('');
-  const [summaryOpen, setSummaryOpen] = useState(false);
   const [careType, setCareType] = useState<NursingCareType>('monitoring');
   const [careDescription, setCareDescription] = useState('');
   const [scheduledAt, setScheduledAt] = useState(localDateTime());
@@ -416,13 +415,7 @@ export default function NursingCarePage() {
               <p className="text-[11px] font-medium uppercase tracking-wide text-primary">Espace clinique</p>
               <h1 className="text-lg font-bold leading-tight tracking-tight">Soins infirmiers</h1>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setSummaryOpen((current) => !current)} aria-expanded={summaryOpen}>
-                {summaryOpen ? 'Masquer' : 'Afficher'}
-                <ChevronDown className={`ml-1 h-4 w-4 transition-transform ${summaryOpen ? 'rotate-180' : ''}`} />
-              </Button>
-              <Button variant="outline" size="sm" className="h-8" onClick={() => void reload()} disabled={isLoading}><Activity className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
-            </div>
+            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => void reload()} disabled={isLoading}><Activity className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
           </div>
         </div>
           <div className="sticky top-16 z-20 -mx-4 border-b border-border bg-background/95 px-4 py-2 backdrop-blur md:static md:z-auto md:mx-0 md:border-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none">
@@ -439,7 +432,7 @@ export default function NursingCarePage() {
           </div>
         </div>
 
-        {summaryOpen && dashboard && (
+        {dashboard && (
           <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6">
             <MetricCard title="Patients sous surveillance" short="Patients" value={dashboard.stats.patientsUnderSurveillance} icon={UserRound} tone="teal" />
             <MetricCard title="Soins à effectuer aujourd’hui" short="À faire" value={dashboard.stats.careToPerform} icon={ClipboardList} tone="sky" />

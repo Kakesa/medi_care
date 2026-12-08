@@ -441,7 +441,19 @@ export default function PharmacyDesk() {
                           disabled={busyKey === `confirm-${row.id}`}
                           onClick={() => run(
                             `confirm-${row.id}`,
-                            () => prescriptionService.confirmQuote(row.id),
+                            () => prescriptionService.confirmQuote(row.id, {
+                              lines: row.items.map((line, index) => {
+                                const key = `${row.id}-${index}`;
+                                const selected = choice(key);
+                                return {
+                                  itemId: line.id,
+                                  quantityValidated: Number(selected.quantity)
+                                    || line.analysis?.quantityProposed
+                                    || line.quantityPrescribed,
+                                  productId: selected.productId || line.analysis?.matchedProductId || undefined,
+                                };
+                              }),
+                            }),
                             "Facture médicaments prête à encaisser",
                           )}
                         >
@@ -536,21 +548,39 @@ export default function PharmacyDesk() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {row.items.map((line) => {
+                        {row.items.map((line, index) => {
                           const analysis = line.analysis;
-                          const catalogProduct = products.find((product) => product.id === (analysis?.matchedProductId || ""));
+                          const selected = choice(`${row.id}-${index}`);
+                          const catalogProduct = products.find((product) =>
+                            product.id === (selected.productId || analysis?.matchedProductId || ""),
+                          );
+                          const quantity = Number(selected.quantity)
+                            || analysis?.quantityProposed
+                            || line.quantityPrescribed;
+                          const unitPrice = analysis?.unitPrice != null && analysis.unitPrice > 0
+                            ? analysis.unitPrice
+                            : catalogProduct && catalogProduct.price > 0
+                              ? catalogProduct.price
+                              : null;
+                          const lineTotal = analysis?.lineTotal != null && analysis.lineTotal > 0
+                            ? analysis.lineTotal
+                            : unitPrice != null
+                              ? Number((unitPrice * quantity).toFixed(2))
+                              : null;
                           const stockQty = catalogProduct?.quantity;
                           const available = stockQty == null
                             ? "—"
                             : stockQty <= 0
                               ? "Rupture"
-                              : stockQty < (analysis?.quantityProposed || line.quantityPrescribed)
+                              : stockQty < quantity
                                 ? "Insuffisant"
                                 : "Dispo";
                           return (
                             <TableRow key={`quote-${line.id}`} className={analysis?.needsPharmacistValidation ? "bg-amber-50/50 dark:bg-amber-950/20" : undefined}>
                               <TableCell className="max-w-[9rem] truncate font-medium">{line.medication}</TableCell>
-                              <TableCell className="max-w-[9rem] truncate">{analysis?.matchedProductName || "—"}</TableCell>
+                              <TableCell className="max-w-[9rem] truncate">
+                                {catalogProduct?.name || analysis?.matchedProductName || "—"}
+                              </TableCell>
                               <TableCell>
                                 {analysis?.dosageAmount != null
                                   ? `${analysis.dosageAmount} ${analysis.dosageUnit}`
@@ -558,20 +588,20 @@ export default function PharmacyDesk() {
                               </TableCell>
                               <TableCell>{analysis?.form || line.form || "—"}</TableCell>
                               <TableCell className="text-right tabular-nums">
-                                {analysis?.quantityProposed ?? line.quantityPrescribed}
+                                {quantity}
                               </TableCell>
                               <TableCell className="text-right">
                                 <span className={cn(
-                                  stockQty != null && stockQty < (analysis?.quantityProposed || line.quantityPrescribed) && "text-destructive",
+                                  stockQty != null && stockQty < quantity && "text-destructive",
                                 )}>
                                   {stockQty != null ? `${stockQty}` : "—"} · {available}
                                 </span>
                               </TableCell>
                               <TableCell className="text-right tabular-nums">
-                                {analysis?.unitPrice != null ? formatMoney(analysis.unitPrice, currency) : "—"}
+                                {unitPrice != null ? formatMoney(unitPrice, currency) : "—"}
                               </TableCell>
                               <TableCell className="text-right font-medium tabular-nums">
-                                {analysis?.lineTotal != null ? formatMoney(analysis.lineTotal, currency) : "—"}
+                                {lineTotal != null ? formatMoney(lineTotal, currency) : "—"}
                               </TableCell>
                               <TableCell>
                                 <Badge variant={analysis?.needsPharmacistValidation ? "destructive" : analysis?.billable ? "secondary" : "outline"} className="text-[10px]">
@@ -618,7 +648,25 @@ export default function PharmacyDesk() {
                         {billing === "paid" ? "Montant payé" : "Montant total à payer"}
                       </p>
                       <p className="text-xl font-bold tabular-nums">
-                        {formatMoney(row.quoteTotal || 0, currency)}
+                        {formatMoney(
+                          row.quoteTotal
+                          || row.items.reduce((sum, line, index) => {
+                            const selected = choice(`${row.id}-${index}`);
+                            const product = products.find((item) =>
+                              item.id === (selected.productId || line.analysis?.matchedProductId || ""),
+                            );
+                            const unit = line.analysis?.unitPrice != null && line.analysis.unitPrice > 0
+                              ? line.analysis.unitPrice
+                              : product && product.price > 0
+                                ? product.price
+                                : null;
+                            const qty = Number(selected.quantity)
+                              || line.analysis?.quantityProposed
+                              || line.quantityPrescribed;
+                            return unit != null && qty > 0 ? sum + unit * qty : sum;
+                          }, 0),
+                          currency,
+                        )}
                       </p>
                     </div>
                   </div>
@@ -648,9 +696,19 @@ export default function PharmacyDesk() {
                           )}
                           <p className="pl-4 pt-0.5 text-[10px] text-muted-foreground">
                             Prescrit {line.quantityPrescribed} · délivré {line.quantityDispensed}
-                            {line.analysis?.unitPrice != null
-                              ? ` · ${formatMoney(line.analysis.unitPrice, currency)} × ${line.analysis.quantityProposed ?? line.quantityPrescribed}`
-                              : ""}
+                            {(() => {
+                              const unit = line.analysis?.unitPrice != null && line.analysis.unitPrice > 0
+                                ? line.analysis.unitPrice
+                                : selectedProduct && selectedProduct.price > 0
+                                  ? selectedProduct.price
+                                  : null;
+                              const qty = Number(choice(key).quantity)
+                                || line.analysis?.quantityProposed
+                                || line.quantityPrescribed;
+                              return unit != null
+                                ? ` · ${formatMoney(unit, currency)} × ${qty}`
+                                : "";
+                            })()}
                             {line.unavailable ? ` · indisponible : ${line.unavailableNote || "sans motif"}` : ""}
                           </p>
                           {(line.analysis?.alerts || []).map((alert) => (
@@ -678,6 +736,7 @@ export default function PharmacyDesk() {
                               {selectedProduct && (
                                 <p className="truncate text-[10px] leading-tight text-muted-foreground">
                                   Stock {selectedProduct.quantity} {selectedProduct.unit}
+                                  {selectedProduct.price > 0 ? ` · ${formatMoney(selectedProduct.price, currency)}` : " · prix manquant"}
                                 </p>
                               )}
                               <div className="flex gap-1.5">

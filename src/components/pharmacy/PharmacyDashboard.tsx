@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, Package, Timer,
 } from "lucide-react";
+import { CashflowJournal } from "@/pages/Accounting";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
@@ -115,6 +116,15 @@ export function PharmacyDashboard() {
   const salesTotal = data.salesByDay.reduce((sum, row) => sum + row.count, 0);
   const movementTotal = data.movementsByDay.reduce((sum, row) => sum + row.inbound + row.outbound, 0);
   const alertCount = data.counts.outOfStock + data.counts.belowAlert + data.counts.nearExpiry;
+  const stock = data.stockSnapshot;
+  const cash = data.cashToday;
+  const stamp = (value: string) => new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Africa/Kinshasa",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
 
   return (
     <div className="space-y-6">
@@ -197,6 +207,54 @@ export function PharmacyDashboard() {
         </div>
       </section>
 
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric
+          label="Stock initial (aujourd’hui)"
+          value={money(stock?.initialValue || 0)}
+          hint="Valeur estimée en début de journée"
+        />
+        <Metric
+          label="Stock actuel"
+          value={money(stock?.currentValue || data.counts.stockValue)}
+          hint={stock?.openingLots
+            ? `Dont ouverture : ${money(stock.openingValue)} · ${stock.openingLots} lot${stock.openingLots > 1 ? "s" : ""}`
+            : "Valeur des lots disponibles"}
+          tone="success"
+        />
+        <Metric
+          label="Entrées du jour"
+          value={`${stock?.inboundTodayQty || 0}`}
+          hint={money(stock?.inboundTodayValue || 0)}
+        />
+        <Metric
+          label="Sorties du jour"
+          value={`${stock?.outboundTodayQty || 0}`}
+          hint={money(stock?.outboundTodayValue || 0)}
+          tone={(stock?.outboundTodayQty || 0) > 0 ? "warning" : "default"}
+        />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric
+          label="Caisse — entrées"
+          value={money(cash?.in || 0)}
+          hint="Encaissements pharmacie du jour"
+          tone="success"
+        />
+        <Metric
+          label="Caisse — sorties"
+          value={money(cash?.out || 0)}
+          hint="Dépenses payées du jour"
+          tone={(cash?.out || 0) > 0 ? "danger" : "default"}
+        />
+        <Metric
+          label="Solde caisse du jour"
+          value={money(cash?.balance || 0)}
+          hint="Entrées − sorties"
+          tone={(cash?.balance || 0) >= 0 ? "success" : "danger"}
+        />
+      </div>
+
       {data.financial && (
         <div className="grid gap-3 sm:grid-cols-3">
           <Metric label="Achats du mois" value={money(data.financial.purchasesMonth)} />
@@ -209,6 +267,75 @@ export function PharmacyDashboard() {
           />
         </div>
       )}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel
+          title="Entrées de stock"
+          subtitle="Réceptions et ouvertures du jour"
+          action={(
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/dashboard/pharmacy/approvisionnement">Approvisionnement</Link>
+            </Button>
+          )}
+        >
+          {(data.recentInbound || []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucune entrée enregistrée aujourd’hui.</p>
+          ) : (
+            <ul className="space-y-3">
+              {data.recentInbound.map((row, index) => (
+                <li key={`${row.at}-${row.productName}-${index}`} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{row.productName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {stamp(row.at)}
+                      {row.lotNumber ? ` · Lot ${row.lotNumber}` : ""}
+                      {row.supplierName ? ` · ${row.supplierName}` : ""}
+                      {row.isOpening ? " · Stock d’ouverture" : row.reason ? ` · ${row.reason}` : ""}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-semibold tabular-nums">+{row.quantity}</p>
+                    <p className="text-xs text-muted-foreground">{money(row.value)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel
+          title="Argent à la caisse"
+          subtitle="Mouvements du jour"
+          action={(
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/dashboard/pharmacy/rapports">Journal complet</Link>
+            </Button>
+          )}
+        >
+          {(cash?.entries || []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucun encaissement ni sortie de caisse aujourd’hui.</p>
+          ) : (
+            <ul className="space-y-3">
+              {cash.entries.map((row, index) => (
+                <li key={`${row.reference}-${row.at}-${index}`} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{row.label}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {stamp(row.at)} · {row.reference} · {row.direction === "in" ? "Entrée" : "Sortie"}
+                    </p>
+                  </div>
+                  <p className={cn(
+                    "shrink-0 font-semibold tabular-nums",
+                    row.direction === "in" ? "text-success" : "text-destructive",
+                  )}>
+                    {row.direction === "in" ? "+" : "−"}{money(row.amount)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Panel
@@ -389,6 +516,8 @@ export function PharmacyDashboard() {
           </div>
         </div>
       </Panel>
+
+      <CashflowJournal serviceLock="pharmacy" title="Journal de caisse pharmacie" />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Invoice } from '../models/Invoice.js';
 import { PharmacyExpense, PharmacySale } from '../models/PharmacyOperations.js';
 import { PharmacyOrder } from '../models/PharmacyOrder.js';
 import { PharmacyProduct } from '../models/PharmacyProduct.js';
@@ -5,6 +6,7 @@ import { Prescription } from '../models/Prescription.js';
 import { StockLot } from '../models/StockLot.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { organizationCurrency } from './catalog.service.js';
+import { resolveCategory } from '../domain/billingCategories.js';
 
 const timeZone = 'Africa/Kinshasa';
 
@@ -52,15 +54,28 @@ export async function pharmacyDashboard(organizationId: string, financial: boole
   const topSince = dayStart(shiftDay(today, -29));
   const currentMonth = today.slice(0, 7);
 
-  const [currency, products, lots, sales, expenses, movements, pendingPrescriptions, dispensesToday, pendingOrders] = await Promise.all([
+  const [
+    currency,
+    products,
+    lots,
+    sales,
+    expenses,
+    movements,
+    pendingPrescriptions,
+    dispensesToday,
+    pendingOrders,
+    paidInvoicesToday,
+    expensesToday,
+    recentInbound,
+  ] = await Promise.all([
     organizationCurrency(organizationId),
     PharmacyProduct.find({ organizationId, archivedAt: null }).select('name kind quantity minStock alertStock'),
-    StockLot.find({ organizationId }).select('productId lotNumber quantityRemaining purchasePrice expiresAt status').limit(5000),
+    StockLot.find({ organizationId }).select('productId lotNumber quantityRemaining purchasePrice expiresAt status supplierName').limit(5000),
     PharmacySale.find({
       organizationId,
       kind: { $in: ['counter', 'dispense'] },
       createdAt: { $gte: rangeStart, $lt: rangeEnd },
-    }).select('total settlement createdAt lines.productName lines.quantity'),
+    }).select('total settlement createdAt lines.productName lines.quantity number patientName'),
     PharmacyExpense.find({
       organizationId,
       status: 'paid',
@@ -70,7 +85,7 @@ export async function pharmacyDashboard(organizationId: string, financial: boole
       organizationId,
       status: 'validated',
       occurredAt: { $gte: rangeStart, $lt: rangeEnd },
-    }).select('type direction quantity occurredAt lotId'),
+    }).select('type direction quantity occurredAt lotId productId reason'),
     Prescription.countDocuments({
       organizationId,
       status: 'validated',
@@ -83,6 +98,22 @@ export async function pharmacyDashboard(organizationId: string, financial: boole
       occurredAt: { $gte: todayStart, $lt: rangeEnd },
     }),
     PharmacyOrder.countDocuments({ organizationId, status: { $in: ['pending', 'confirmed', 'partial'] } }),
+    Invoice.find({
+      organizationId,
+      status: 'paid',
+      paidAt: { $gte: todayStart, $lt: rangeEnd },
+    }).select('invoiceNumber patientName total currency paidAt items.originModule items.source items.category items.type items.total'),
+    PharmacyExpense.find({
+      organizationId,
+      status: 'paid',
+      date: { $gte: todayStart, $lt: rangeEnd },
+    }).select('number description amount currency date category'),
+    StockMovement.find({
+      organizationId,
+      status: 'validated',
+      direction: 'in',
+      occurredAt: { $gte: todayStart, $lt: rangeEnd },
+    }).select('productId lotId quantity occurredAt type reason').sort({ occurredAt: -1 }).limit(12),
   ]);
 
   const names = new Map(products.map((product) => [product.id, product.name]));
@@ -209,6 +240,91 @@ export async function pharmacyDashboard(organizationId: string, financial: boole
     if (purchasesByMonth.has(key)) purchasesByMonth.set(key, (purchasesByMonth.get(key) || 0) + movement.quantity * cost);
   }
 
+  const inboundTodayQty = movementByDay.get(today)?.inbound || 0;
+  const outboundTodayQty = movementByDay.get(today)?.outbound || 0;
+  const todayNetValue = netValueByDay.get(today) || 0;
+  const initialStockValue = money(stockValue - todayNetValue);
+
+  let inboundTodayValue = 0;
+  let outboundTodayValue = 0;
+  let openingStockValue = 0;
+  let openingLots = 0;
+  const lotMeta = new Map(lots.map((lot) => [lot.id, lot]));
+  for (const movement of movements) {
+    if (dayKey(movement.occurredAt) !== today) continue;
+    const cost = movement.lotId ? (lotCost.get(movement.lotId.toString()) || 0) : 0;
+    const value = movement.quantity * cost;
+    if (movement.direction === 'in') inboundTodayValue += value;
+    else outboundTodayValue += value;
+  }
+  for (const lot of lots) {
+    if (lot.lotNumber !== 'OUVERTURE' || lot.quantityRemaining <= 0) continue;
+    openingLots += 1;
+    openingStockValue += lot.quantityRemaining * (lot.purchasePrice || 0);
+  }
+
+  let invoiceCashToday = 0;
+  const cashEntries: Array<{
+    at: string;
+    reference: string;
+    label: string;
+    amount: number;
+    direction: 'in' | 'out';
+  }> = [];
+  for (const invoice of paidInvoicesToday) {
+    const pharmacyTotal = money((invoice.items || [])
+      .filter((item) => item.originModule === 'pharmacy' || item.source === 'pharmacy' || resolveCategory(item) === 'MEDICAMENT')
+      .reduce((sum, item) => sum + (item.total || 0), 0));
+    if (pharmacyTotal <= 0) continue;
+    invoiceCashToday += pharmacyTotal;
+    cashEntries.push({
+      at: (invoice.paidAt || new Date()).toISOString(),
+      reference: invoice.invoiceNumber,
+      label: invoice.patientName || 'Facture médicaments',
+      amount: pharmacyTotal,
+      direction: 'in',
+    });
+  }
+  for (const sale of sales) {
+    if (sale.settlement !== 'paid' || dayKey(sale.createdAt) !== today || !(sale.total > 0)) continue;
+    cashEntries.push({
+      at: sale.createdAt.toISOString(),
+      reference: sale.number || 'Vente',
+      label: sale.patientName || sale.lines.map((line) => line.productName).filter(Boolean).join(', ') || 'Vente comptoir',
+      amount: money(sale.total),
+      direction: 'in',
+    });
+  }
+  let cashOutToday = 0;
+  for (const expense of expensesToday) {
+    cashOutToday += expense.amount;
+    cashEntries.push({
+      at: new Date(expense.date).toISOString(),
+      reference: expense.number || 'Dépense',
+      label: expense.description || expense.category || 'Dépense',
+      amount: money(expense.amount),
+      direction: 'out',
+    });
+  }
+  cashEntries.sort((left, right) => new Date(right.at).getTime() - new Date(left.at).getTime());
+  const cashInToday = money(salesTodayAmount + invoiceCashToday);
+
+  const inboundRows = recentInbound.map((movement) => {
+    const productId = movement.productId.toString();
+    const lot = movement.lotId ? lotMeta.get(movement.lotId.toString()) : undefined;
+    const unitCost = movement.lotId ? (lotCost.get(movement.lotId.toString()) || 0) : 0;
+    return {
+      at: movement.occurredAt.toISOString(),
+      productName: names.get(productId) || 'Produit',
+      quantity: movement.quantity,
+      lotNumber: lot?.lotNumber || '',
+      supplierName: lot?.supplierName || '',
+      reason: movement.reason || movement.type,
+      value: money(movement.quantity * unitCost),
+      isOpening: lot?.lotNumber === 'OUVERTURE' || movement.reason === "Stock d'ouverture",
+    };
+  });
+
   return {
     currency,
     counts: {
@@ -243,6 +359,23 @@ export async function pharmacyDashboard(organizationId: string, financial: boole
       outbound: movementByDay.get(day)?.outbound || 0,
     })),
     stockValueByDay,
+    stockSnapshot: {
+      initialValue: initialStockValue,
+      currentValue: money(stockValue),
+      openingValue: money(openingStockValue),
+      openingLots,
+      inboundTodayQty,
+      inboundTodayValue: money(inboundTodayValue),
+      outboundTodayQty,
+      outboundTodayValue: money(outboundTodayValue),
+    },
+    cashToday: {
+      in: cashInToday,
+      out: money(cashOutToday),
+      balance: money(cashInToday - cashOutToday),
+      entries: cashEntries.slice(0, 12),
+    },
+    recentInbound: inboundRows,
     financial: financial ? {
       salesTodayAmount: money(salesTodayAmount),
       purchasesMonth: money(purchasesMonth),

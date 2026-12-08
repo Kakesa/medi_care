@@ -231,6 +231,38 @@ export interface PharmacyDashboard {
   topProducts: Array<{ name: string; quantity: number }>;
   movementsByDay: Array<{ date: string; inbound: number; outbound: number }>;
   stockValueByDay: Array<{ date: string; value: number }>;
+  stockSnapshot: {
+    initialValue: number;
+    currentValue: number;
+    openingValue: number;
+    openingLots: number;
+    inboundTodayQty: number;
+    inboundTodayValue: number;
+    outboundTodayQty: number;
+    outboundTodayValue: number;
+  };
+  cashToday: {
+    in: number;
+    out: number;
+    balance: number;
+    entries: Array<{
+      at: string;
+      reference: string;
+      label: string;
+      amount: number;
+      direction: "in" | "out";
+    }>;
+  };
+  recentInbound: Array<{
+    at: string;
+    productName: string;
+    quantity: number;
+    lotNumber: string;
+    supplierName: string;
+    reason: string;
+    value: number;
+    isOpening: boolean;
+  }>;
   financial: null | {
     salesTodayAmount: number;
     purchasesMonth: number;

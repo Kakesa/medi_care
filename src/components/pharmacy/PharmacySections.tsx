@@ -19,7 +19,6 @@ import {
 } from "@/services/pharmacyService";
 import type { PharmacyProduct } from "@/types";
 import { toast } from "sonner";
-import { CashflowJournal } from "@/pages/Accounting";
 import { PharmacyDashboard } from "@/components/pharmacy/PharmacyDashboard";
 
 function expiryLabel(value?: string) {
@@ -398,10 +397,5 @@ export function PharmacyBudgetPanel({
 }
 
 export function PharmacyReportsPanel() {
-  return (
-    <div className="space-y-6">
-      <PharmacyDashboard />
-      <CashflowJournal serviceLock="pharmacy" title="Journal de caisse pharmacie" />
-    </div>
-  );
+  return <PharmacyDashboard />;
 }

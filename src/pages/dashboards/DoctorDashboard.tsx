@@ -13,6 +13,8 @@ import { consultationService } from "@/services/consultationService";
 import { patientService } from "@/services/patientService";
 import type { Appointment, Consultation, Patient } from "@/types";
 import { Link, useNavigate } from "react-router-dom";
+import Patients from "@/pages/Patients";
+import Consultations from "@/pages/Consultations";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
 import { consultationWorkflowStages, getConsultationWorkflowStage, type ConsultationWorkflowStage } from "@/lib/consultationWorkflow";
@@ -534,6 +536,7 @@ function DoctorWorkspace({
         </div>
       )}
     >
+      {view === "patients" ? <Patients /> : view === "consultations" ? <Consultations /> : <>
       {view !== "summary" && (
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           Les changements de statut sont enregistrés sur la consultation.
@@ -695,6 +698,7 @@ function DoctorWorkspace({
           rows={[]}
         />
       )}
+      </>}
     </WorkspaceShell>
   );
 }

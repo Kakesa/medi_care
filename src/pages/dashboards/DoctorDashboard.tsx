@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
-import { Calendar, Users, Stethoscope, Clock, Activity, FileText, Check, X } from "lucide-react";
+import { Calendar, Users, Stethoscope, Clock, Activity, FileText, Check, X, AlertCircle } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
+import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
+import { ConsultationMoveMenu, consultationWorkflowStages, getConsultationWorkflowStage, type ConsultationWorkflowStage } from "@/components/workspace/ConsultationMoveMenu";
 import { useAuth } from "@/contexts/AuthContext";
 import { appointmentService } from "@/services/appointmentService";
 import { consultationService } from "@/services/consultationService";
 import { patientService } from "@/services/patientService";
 import type { Appointment, Consultation, Patient } from "@/types";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
 import { NurseShiftBoard } from "@/components/nursing/NurseShiftBoard";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 function todayIso() {
   const date = new Date();
@@ -60,6 +64,19 @@ export default function DoctorDashboard() {
       setRespondingId(null);
     }
   };
+
+  if (user?.role === "DOCTOR") {
+    return (
+      <DoctorWorkspace
+        appointments={appointments}
+        consultations={consultations}
+        patientRequests={patientRequests}
+        respondingId={respondingId}
+        onRespond={respond}
+      />
+    );
+  }
+
   const myConsultations = consultations;
 
   const stats = [
@@ -295,5 +312,365 @@ export default function DoctorDashboard() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+type DoctorWorkItem = {
+  key: string;
+  id: string;
+  kind: "consultation" | "appointment";
+  patientName: string;
+  doctorName: string;
+  reason: string;
+  date: string;
+  time?: string;
+  status: DoctorWorkflowStatus | "cancelled";
+  statusLabel: string;
+  priority?: string;
+  consultation?: Consultation;
+  appointment?: Appointment;
+};
+
+const doctorStatusOptions = [
+  { value: "all", label: "Tous les statuts" },
+  { value: "todo", label: "À traiter" },
+  { value: "in_progress", label: "En cours" },
+  { value: "treatment_review", label: "En revue de traitement" },
+  { value: "completed", label: "Terminées" },
+  { value: "cancelled", label: "Annulées" },
+];
+
+function DoctorWorkspace({
+  appointments,
+  consultations,
+  patientRequests,
+  respondingId,
+  onRespond,
+}: {
+  appointments: Appointment[];
+  consultations: Consultation[];
+  patientRequests: Appointment[];
+  respondingId: string | null;
+  onRespond: (id: string, decision: "accept" | "decline") => void;
+}) {
+  const navigate = useNavigate();
+  const [view, setView] = useState<WorkspaceView>("summary");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [groupBy, setGroupBy] = useState("none");
+  const [consultationStatusOverrides, setConsultationStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
+  const linkedAppointmentIds = new Set(consultations.map((item) => item.appointmentId).filter(Boolean));
+  const items: DoctorWorkItem[] = [
+    ...consultations.map((item) => {
+      const status = consultationStatusOverrides[item.id] ?? getConsultationWorkflowStage(item.status);
+      return {
+        key: `consultation-${item.id}`,
+        id: item.id,
+        kind: "consultation" as const,
+        patientName: item.patientName,
+        doctorName: item.doctorName,
+        reason: item.plainte?.trim() || "Consultation",
+        date: item.date,
+        status,
+        statusLabel: consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.label ?? "En cours",
+        consultation: item,
+      };
+    }),
+    ...appointments
+      .filter((item) => !linkedAppointmentIds.has(item.id))
+      .map((item) => ({
+        key: `appointment-${item.id}`,
+        id: item.id,
+        kind: "appointment" as const,
+        patientName: item.patientName,
+        doctorName: item.doctorName,
+        reason: item.type === "emergency"
+          ? "Urgence"
+          : item.type === "followup"
+            ? "Suivi"
+            : item.type === "exam"
+              ? "Examen"
+              : "Consultation",
+        date: item.date,
+        time: item.time,
+        status: item.status === "pending"
+          ? "todo"
+          : item.status === "confirmed"
+            ? "todo"
+            : item.status,
+        statusLabel: item.status === "pending"
+          ? "À traiter"
+          : item.status === "confirmed"
+            ? "À traiter"
+            : item.status === "completed"
+              ? "Terminé"
+              : "Annulée",
+        priority: item.type === "emergency" ? "Urgence" : undefined,
+        appointment: item,
+      })),
+  ];
+  const consultationItems = items.filter((item) => item.kind === "consultation");
+  const changeConsultationStatus = (id: string, status: ConsultationWorkflowStage) => {
+    setConsultationStatusOverrides((current) => ({ ...current, [id]: status }));
+  };
+  const renderMoveMenu = (item: DoctorWorkItem) => item.consultation ? (
+    <ConsultationMoveMenu
+      patientName={item.patientName}
+      currentStage={item.status === "cancelled" ? "completed" : item.status}
+      onMove={(status) => changeConsultationStatus(item.id, status)}
+    />
+  ) : null;
+  const statusClassName = (status: DoctorWorkItem["status"]) => (
+    consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.className
+      ?? "border-destructive/30 bg-destructive/10 text-destructive"
+  );
+
+  const query = searchQuery.trim().toLocaleLowerCase("fr");
+  const filteredItems = items.filter((item) => {
+    const matchesQuery = !query
+      || item.patientName.toLocaleLowerCase("fr").includes(query)
+      || item.doctorName.toLocaleLowerCase("fr").includes(query)
+      || item.reason.toLocaleLowerCase("fr").includes(query)
+      || item.id.toLocaleLowerCase("fr").includes(query);
+    return matchesQuery && (statusFilter === "all" || item.status === statusFilter);
+  });
+  const groupOptions = [
+    { value: "none", label: "Sans regroupement" },
+    { value: "status", label: "Par statut" },
+    { value: "doctor", label: "Par médecin" },
+  ];
+  const getGroupLabel = (item: DoctorWorkItem) => groupBy === "doctor"
+    ? item.doctorName || "Médecin non renseigné"
+    : item.statusLabel;
+  const groupedItems = groupBy === "none"
+    ? [{ label: "", rows: filteredItems }]
+    : Array.from(new Set(filteredItems.map(getGroupLabel))).map((label) => ({
+      label,
+      rows: filteredItems.filter((item) => getGroupLabel(item) === label),
+    }));
+  const columns = [
+    { id: "todo", label: "À traiter" },
+    { id: "in_progress", label: "En cours" },
+    { id: "treatment_review", label: "En revue de traitement" },
+    { id: "completed", label: "Terminé" },
+  ];
+  const chartData = [
+    { name: "À traiter", value: items.filter((item) => item.status === "todo").length, color: "hsl(var(--primary))" },
+    { name: "En cours", value: items.filter((item) => item.status === "in_progress").length, color: "hsl(var(--warning))" },
+    { name: "En revue de traitement", value: items.filter((item) => item.status === "treatment_review").length, color: "hsl(var(--info))" },
+    { name: "Terminées", value: items.filter((item) => item.status === "completed").length, color: "hsl(var(--success))" },
+  ];
+  const todayConsultations = consultations.filter((item) => item.date === todayIso());
+  const emergencyAppointments = appointments.filter((item) => item.type === "emergency" && item.status !== "cancelled");
+  const recentItems = [...items].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const recordReference = (item: DoctorWorkItem) => item.id.slice(-8).toUpperCase();
+  const formatDate = (date: string) => {
+    if (!date) return "—";
+    const parsed = new Date(`${date.slice(0, 10)}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString("fr-FR");
+  };
+  const openItem = (item: DoctorWorkItem) => {
+    if (item.consultation) {
+      navigate("/dashboard/consultations", { state: { openConsultationId: item.id } });
+    } else {
+      navigate("/dashboard/appointments");
+    }
+  };
+  const tableColumns = [
+    { label: "Consultation" },
+    { label: "Patient" },
+    { label: "Médecin" },
+    { label: "Motif" },
+    { label: "Priorité" },
+    { label: "Statut" },
+    { label: "Créée le" },
+    { label: "Date prévue" },
+    { label: "Actions" },
+  ];
+
+  return (
+    <WorkspaceShell
+      title="Espace Médecin"
+      description="Suivez vos consultations, vos rendez-vous et les demandes des patients."
+      view={view}
+      onViewChange={setView}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      searchPlaceholder="Rechercher un patient, un médecin ou un motif..."
+      statusFilter={statusFilter}
+      onStatusFilterChange={setStatusFilter}
+      statusOptions={doctorStatusOptions}
+      groupBy={groupBy}
+      onGroupByChange={setGroupBy}
+      groupOptions={groupOptions}
+      action={(
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild><Link to="/dashboard/appointments">Planifier un RDV</Link></Button>
+          <Button variant="hero" asChild><Link to="/dashboard/consultations">Nouvelle consultation</Link></Button>
+        </div>
+      )}
+    >
+      {view !== "summary" && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Les déplacements via le menu « … » sont temporaires et ne modifient pas le statut enregistré.
+        </p>
+      )}
+      {view === "summary" && (
+        <div className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: "Consultations du jour", value: todayConsultations.length, icon: Calendar, tone: "text-primary bg-primary/10" },
+              { label: "Consultations en cours", value: consultationItems.filter((item) => item.status === "in_progress").length, icon: Activity, tone: "text-warning bg-warning/10" },
+              { label: "Demandes en attente", value: patientRequests.length, icon: Clock, tone: "text-info bg-info/10" },
+              { label: "Consultations terminées", value: consultationItems.filter((item) => item.status === "completed").length, icon: Check, tone: "text-success bg-success/10" },
+            ].map(({ label, value, icon: Icon, tone }) => (
+              <Card key={label} className="p-4 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon className="h-5 w-5" /></span>
+                  <div><p className="text-sm text-muted-foreground">{label}</p><p className="text-2xl font-bold tabular-nums">{value}</p></div>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Répartition de l’activité</CardTitle></CardHeader>
+              <CardContent>
+                {items.length === 0 ? (
+                  <p className="py-12 text-center text-sm text-muted-foreground">Aucune consultation ou rendez-vous à afficher.</p>
+                ) : (
+                  <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="h-56 min-w-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={chartData.filter((entry) => entry.value > 0)} dataKey="value" nameKey="name" innerRadius={58} outerRadius={88} paddingAngle={3}>
+                            {chartData.filter((entry) => entry.value > 0).map((entry) => <Cell key={entry.name} fill={entry.color} />)}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="space-y-2">
+                      {chartData.map((entry) => (
+                        <div key={entry.name} className="flex items-center gap-2 text-sm">
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                          <span className="text-muted-foreground">{entry.name}</span>
+                          <span className="ml-auto font-semibold tabular-nums">{entry.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle>Activité récente</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {recentItems.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Aucune activité récente.</p>
+                ) : recentItems.map((item) => (
+                  <button key={item.key} type="button" onClick={() => openItem(item)} className="flex w-full items-center justify-between gap-3 rounded-lg bg-secondary/50 p-3 text-left transition-colors hover:bg-secondary">
+                    <span className="min-w-0"><span className="block truncate font-medium">{item.patientName}</span><span className="block truncate text-xs text-muted-foreground">{item.reason} · {formatDate(item.date)}</span></span>
+                    <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>
+                  </button>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><AlertCircle className="h-5 w-5 text-warning" />À surveiller</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {emergencyAppointments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Aucun rendez-vous urgent à signaler.</p>
+              ) : emergencyAppointments.slice(0, 4).map((appointment) => (
+                <button key={appointment.id} type="button" onClick={() => navigate("/dashboard/appointments")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 p-3 text-left">
+                  <span><span className="block font-medium">{appointment.patientName}</span><span className="text-sm text-muted-foreground">Urgence · {formatDate(appointment.date)} à {appointment.time}</span></span>
+                  <Badge variant="outline" className="border-warning/40 text-warning">Prioritaire</Badge>
+                </button>
+              ))}
+              {consultations.filter((item) => item.status === "in_progress").length > 0 && (
+                <p className="text-xs text-muted-foreground">Les consultations en cours restent visibles dans les vues Liste et Tableau.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {patientRequests.length > 0 && (
+            <Card>
+              <CardHeader><CardTitle>Demandes de rendez-vous à traiter</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {patientRequests.map((appointment) => (
+                  <div key={appointment.id} className="flex flex-col gap-3 rounded-lg bg-secondary/50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div><p className="font-medium">{appointment.patientName}</p><p className="text-sm text-muted-foreground">{formatDate(appointment.date)} à {appointment.time}</p></div>
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={() => onRespond(appointment.id, "accept")} disabled={respondingId === appointment.id}><Check className="mr-1 h-4 w-4" />Accepter</Button>
+                      <Button size="sm" variant="outline" onClick={() => onRespond(appointment.id, "decline")} disabled={respondingId === appointment.id}><X className="mr-1 h-4 w-4" />Refuser</Button>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {view === "board" && (
+        <WorkspaceKanban
+          columns={columns.map((column) => ({
+            ...column,
+            items: filteredItems.filter((item) => item.status === column.id),
+          }))}
+          getKey={(item) => item.key}
+          renderCard={(item) => (
+            <Card className="cursor-pointer p-4 transition-shadow hover:shadow-md" onClick={() => openItem(item)}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0"><p className="truncate font-semibold">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">Réf. {recordReference(item)}</p></div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>
+                  {renderMoveMenu(item)}
+                </div>
+              </div>
+              <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{item.reason}</p>
+              <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+                <p>{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</p>
+                <p>{item.doctorName || "Médecin non renseigné"}</p>
+                {item.priority && <Badge variant="outline" className="mt-1 border-warning/40 text-warning">{item.priority}</Badge>}
+              </div>
+            </Card>
+          )}
+        />
+      )}
+
+      {view === "list" && (
+        <WorkspaceTable
+          columns={tableColumns}
+          emptyMessage="Aucune consultation ou rendez-vous ne correspond à ces critères."
+          grouped={groupedItems.map((group) => ({
+            label: group.label,
+            rows: group.rows.map((item) => ({
+              key: item.key,
+              ariaLabel: `Ouvrir ${item.patientName}, ${item.reason}`,
+              onClick: () => openItem(item),
+              cells: [
+                <span className="font-medium">{recordReference(item)}</span>,
+                item.patientName,
+                item.doctorName || "—",
+                item.reason,
+                item.priority ? <Badge variant="outline" className="border-warning/40 text-warning">{item.priority}</Badge> : "—",
+                <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>,
+                item.appointment ? formatDate(item.appointment.createdAt) : "—",
+                `${formatDate(item.date)}${item.time ? ` · ${item.time}` : ""}`,
+                renderMoveMenu(item),
+              ],
+            })),
+          }))}
+          rows={[]}
+        />
+      )}
+    </WorkspaceShell>
   );
 }

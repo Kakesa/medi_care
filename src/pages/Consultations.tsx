@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { 
   Plus, 
   Search, 
@@ -67,6 +67,13 @@ import { receptionService } from "@/services/receptionService";
 import type { Consultation, Patient, Personnel, Reception } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { blankLine, composeMedication, lineFromItem, linesFromText, prescriptionText, rhythmOf, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  ConsultationMoveSubmenu,
+  consultationWorkflowStages,
+  getConsultationWorkflowStage,
+  type ConsultationWorkflowStage,
+} from "@/components/workspace/ConsultationMoveMenu";
 
 const statusConfig = {
   in_progress: { label: "En cours", color: "bg-warning/10 text-warning border-warning/20", icon: Clock },
@@ -121,6 +128,8 @@ function itemsPayload(lines: OrdonnanceLine[]) {
 export default function Consultations() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const location = useLocation<{ openConsultationId?: string }>();
+  const navigate = useNavigate();
   const canWrite = user?.role === "HOSPITAL_ADMIN" || user?.role === "DOCTOR";
   const canDelete = user?.role === "HOSPITAL_ADMIN";
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -134,6 +143,7 @@ export default function Consultations() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingReceptionId, setPendingReceptionId] = useState<string | null>(null);
   const [selectedConsultation, setSelectedConsultation] = useState<Consultation | null>(null);
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
   const [detailLines, setDetailLines] = useState<OrdonnanceLine[]>([blankLine()]);
   const [detailNotes, setDetailNotes] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Consultation | null>(null);
@@ -155,7 +165,7 @@ export default function Consultations() {
   };
   const [formData, setFormData] = useState(emptyForm);
 
-  const loadConsultations = async () => {
+  const loadConsultations = useCallback(async () => {
     try {
       const [consultationResult, patientResult, doctorResult, waiting] = await Promise.all([
         consultationService.getAll({ limit: 100 }),
@@ -170,7 +180,7 @@ export default function Consultations() {
     } catch (error) {
       toast({ variant: "destructive", title: "Erreur", description: apiMessage(error) });
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     if (!isDialogOpen || editingId || formData.doctorId || user?.role !== "DOCTOR") return;
@@ -183,7 +193,7 @@ export default function Consultations() {
     void examService.catalog()
       .then((result) => setExamCatalog(result.items))
       .catch(() => setExamCatalog([]));
-  }, []);
+  }, [loadConsultations]);
 
   const handleChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -228,7 +238,7 @@ export default function Consultations() {
     });
   };
 
-  const loadOrdonnance = async (consultation: Consultation, target: "form" | "detail") => {
+  const loadOrdonnance = useCallback(async (consultation: Consultation, target: "form" | "detail") => {
     const apply = (lines: OrdonnanceLine[], notes: string) => {
       if (target === "form") {
         setFormLines(lines);
@@ -246,12 +256,21 @@ export default function Consultations() {
     } catch {
       apply(linesFromText(consultation.prescription), "");
     }
-  };
+  }, []);
 
-  const openDetail = (consultation: Consultation) => {
+  const openDetail = useCallback((consultation: Consultation) => {
     setSelectedConsultation(consultation);
     void loadOrdonnance(consultation, "detail");
-  };
+  }, [loadOrdonnance]);
+
+  useEffect(() => {
+    const consultationId = location.state?.openConsultationId;
+    if (!consultationId) return;
+    const consultation = consultations.find((item) => item.id === consultationId);
+    if (!consultation) return;
+    openDetail(consultation);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [consultations, location.pathname, location.state, navigate, openDetail]);
 
   const sheetFor = (patientId: string, doctorId: string, date?: string): Omit<OrdonnanceSheet, "lines" | "recommendations"> => {
     const patient = patients.find((item) => item.id === patientId);
@@ -404,6 +423,11 @@ export default function Consultations() {
         title: "Consultation terminée",
         description: `${invoiceText}${pharmacyText}${unpricedText}`,
       });
+      setStatusOverrides((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
       await loadConsultations();
     } catch (error) {
       toast({ variant: "destructive", title: "Erreur", description: apiMessage(error) });
@@ -422,6 +446,9 @@ export default function Consultations() {
     (c.conclusion ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
     (c.recommandationExamens ?? "").toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const changeLocalStatus = (id: string, stage: ConsultationWorkflowStage) => {
+    setStatusOverrides((current) => ({ ...current, [id]: stage }));
+  };
 
   return (
     <div>
@@ -696,7 +723,9 @@ export default function Consultations() {
           <p className="col-span-full py-8 text-center text-muted-foreground">Aucune consultation enregistrée.</p>
         )}
         {filteredConsultations.map((consultation) => {
-          const StatusIcon = statusConfig[consultation.status].icon;
+          const workflowStage = statusOverrides[consultation.id] ?? getConsultationWorkflowStage(consultation.status);
+          const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage)!;
+          const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
           return (
             <Card
               key={consultation.id}
@@ -724,13 +753,19 @@ export default function Consultations() {
                       Voir les détails
                     </DropdownMenuItem>
                     {canWrite && (
+                      <ConsultationMoveSubmenu
+                        currentStage={workflowStage}
+                        onMove={(stage) => changeLocalStatus(consultation.id, stage)}
+                      />
+                    )}
+                    {canWrite && (
                       <DropdownMenuItem onClick={() => openEdit(consultation)}>
                         Modifier
                       </DropdownMenuItem>
                     )}
                     {canWrite && consultation.status === "in_progress" && (
                       <DropdownMenuItem onClick={() => handleComplete(consultation.id)}>
-                        Marquer comme terminée
+                        Finaliser avec clôture métier
                       </DropdownMenuItem>
                     )}
                     {canDelete && (
@@ -752,9 +787,9 @@ export default function Consultations() {
                     {consultation.date}
                   </p>
                 </div>
-                <Badge variant="outline" className={statusConfig[consultation.status].color}>
+                <Badge variant="outline" className={workflowStatus.className}>
                   <StatusIcon className="h-3 w-3 mr-1" />
-                  {statusConfig[consultation.status].label}
+                  {workflowStatus.label}
                 </Badge>
               </div>
             </Card>
@@ -769,7 +804,9 @@ export default function Consultations() {
             <DialogDescription>Dossier de la consultation.</DialogDescription>
           </DialogHeader>
           {selectedConsultation && (() => {
-            const StatusIcon = statusConfig[selectedConsultation.status].icon;
+            const workflowStage = statusOverrides[selectedConsultation.id] ?? getConsultationWorkflowStage(selectedConsultation.status);
+            const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage)!;
+            const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
             const patient = patients.find((item) => item.id === selectedConsultation.patientId);
             const initials = selectedConsultation.patientName
               .split(/\s+/)
@@ -804,9 +841,9 @@ export default function Consultations() {
                       <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="truncate text-xl font-semibold tracking-tight">{selectedConsultation.patientName}</h2>
-                          <Badge variant="outline" className={statusConfig[selectedConsultation.status].color}>
+                          <Badge variant="outline" className={workflowStatus.className}>
                             <StatusIcon className="mr-1 h-3 w-3" />
-                            {statusConfig[selectedConsultation.status].label}
+                            {workflowStatus.label}
                           </Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">

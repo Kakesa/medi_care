@@ -33,14 +33,14 @@ import { useWorkBadges } from "@/contexts/WorkBadgeContext";
 import { NavCount } from "./NavCount";
 
 export const allNavigation: { name: string; href: string; icon: typeof LayoutDashboard; roles: UserRole[]; matchPrefix?: boolean }[] = [
-  { name: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, roles: ['SUPERADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST', 'NURSE', 'LABORANTIN', 'ACCOUNTANT', 'PHARMACIST', 'PATIENT'] },
+  { name: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard, roles: ['SUPERADMIN', 'HOSPITAL_ADMIN', 'DOCTOR', 'NURSE', 'LABORANTIN', 'ACCOUNTANT', 'PHARMACIST', 'PATIENT'] },
   { name: "Réception", href: "/dashboard/reception", icon: UserPlus, roles: ['HOSPITAL_ADMIN', 'RECEPTIONIST'] },
   { name: "Personnel", href: "/dashboard/personnel", icon: Users, roles: ['HOSPITAL_ADMIN'] },
-  { name: "Consultation", href: "/dashboard/consultations", icon: Stethoscope, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE', 'RECEPTIONIST'] },
+  { name: "Consultation", href: "/dashboard/consultations", icon: Stethoscope, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE'] },
   { name: "Examen", href: "/dashboard/examinations", icon: FlaskConical, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST', 'DOCTOR'] },
   { name: "Examen", href: "/dashboard/examen", icon: FlaskConical, roles: ['PATIENT'] },
   { name: "Chirurgie", href: "/dashboard/surgery", icon: Scissors, roles: ['HOSPITAL_ADMIN', 'ACCOUNTANT', 'DOCTOR'] },
-  { name: "Patient", href: "/dashboard/patients", icon: UserCircle, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST', 'NURSE'] },
+  { name: "Patient", href: "/dashboard/patients", icon: UserCircle, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE'] },
   { name: "Gardes", href: "/dashboard/gardes", icon: CalendarClock, roles: ['HOSPITAL_ADMIN'] },
   { name: "Soins infirmiers", href: "/dashboard/nursing", icon: HeartPulse, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'NURSE'] },
   { name: "Rendez-vous", href: "/dashboard/appointments", icon: Calendar, roles: ['HOSPITAL_ADMIN', 'DOCTOR', 'RECEPTIONIST'] },

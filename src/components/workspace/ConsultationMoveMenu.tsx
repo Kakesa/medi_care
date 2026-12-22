@@ -1,4 +1,4 @@
-import { MoreHorizontal } from "lucide-react";
+import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,24 +43,38 @@ export function ConsultationMoveMenu({
   currentStage,
   onMove,
   itemLabel = "la consultation",
+  showStatusLabel = false,
 }: {
   patientName: string;
   currentStage: ConsultationWorkflowStage;
   onMove: (stage: ConsultationWorkflowStage) => void | Promise<void>;
   itemLabel?: string;
+  showStatusLabel?: boolean;
 }) {
+  const stage = consultationWorkflowStages.find((item) => item.value === currentStage);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`Déplacer ${itemLabel} de ${patientName}`}
-          className="h-8 w-8 shrink-0"
+          variant={showStatusLabel ? "outline" : "ghost"}
+          size={showStatusLabel ? "sm" : "icon"}
+          aria-label={showStatusLabel
+            ? `Changer le statut de ${itemLabel} de ${patientName}`
+            : `Déplacer ${itemLabel} de ${patientName}`}
+          className={showStatusLabel
+            ? `h-8 max-w-48 shrink-0 gap-1.5 px-2 text-xs ${stage?.className ?? ""}`
+            : "h-8 w-8 shrink-0"}
           onClick={(event) => event.stopPropagation()}
         >
-          <MoreHorizontal className="h-4 w-4" />
+          {showStatusLabel ? (
+            <>
+              <span className="truncate">{stage?.label}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            </>
+          ) : (
+            <MoreHorizontal className="h-4 w-4" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52" onClick={(event) => event.stopPropagation()}>

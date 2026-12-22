@@ -455,7 +455,7 @@ function DoctorWorkspace({
       toast({ variant: "destructive", title: "Mise à jour impossible", description: apiMessage(error) });
     }
   };
-  const renderMoveMenu = (item: DoctorWorkItem) => {
+  const renderMoveMenu = (item: DoctorWorkItem, showStatusLabel = false) => {
     if (!item.consultation) return null;
     const currentStage = consultationWorkflowStages.find((stage) => stage.value === item.status);
     if (!currentStage) return null;
@@ -464,6 +464,7 @@ function DoctorWorkspace({
         patientName={item.patientName}
         currentStage={currentStage.value}
         itemLabel="la consultation"
+        showStatusLabel={showStatusLabel}
         onMove={(status) => changeStatus(item.id, status)}
       />
     );
@@ -682,8 +683,11 @@ function DoctorWorkspace({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0"><p className="truncate font-semibold">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">Réf. {recordReference(item)}</p></div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>
-                  {renderMoveMenu(item)}
+                  {item.consultation ? (
+                    renderMoveMenu(item, true)
+                  ) : (
+                    <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>
+                  )}
                 </div>
               </div>
               <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{item.reason}</p>

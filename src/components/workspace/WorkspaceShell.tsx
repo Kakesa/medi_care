@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, List, Search, SlidersHorizontal, Columns3, Layers2 } from "lucide-react";
+import { LayoutDashboard, List, Search, SlidersHorizontal, Columns3, Layers2, Users, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type WorkspaceView = "summary" | "list" | "board";
+export type WorkspaceView = "summary" | "list" | "board" | "reception" | "patients" | "consultations";
 
 interface WorkspaceOption {
   value: string;
@@ -33,6 +33,8 @@ const views: { id: WorkspaceView; label: string; icon: typeof LayoutDashboard }[
   { id: "summary", label: "Résumé", icon: LayoutDashboard },
   { id: "list", label: "Liste", icon: List },
   { id: "board", label: "Tableau", icon: Columns3 },
+  { id: "patients", label: "Patient", icon: Users },
+  { id: "consultations", label: "Consultation", icon: Stethoscope },
 ];
 
 export function WorkspaceShell({

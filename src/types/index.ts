@@ -255,6 +255,7 @@ export interface Reception {
   priority: ReceptionPriority;
   status: ReceptionStatus;
   assignedDoctor?: string;
+  doctorId?: string;
   notes?: string;
   createdAt: string;
 }
@@ -265,6 +266,7 @@ export interface CreateReceptionData {
   reason: string;
   priority: ReceptionPriority;
   notes?: string;
+  doctorId?: string;
 }
 
 export interface UpdateReceptionData extends Partial<CreateReceptionData> {

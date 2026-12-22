@@ -328,7 +328,7 @@ export default function DoctorDashboard() {
 type DoctorWorkItem = {
   key: string;
   id: string;
-  kind: "consultation" | "appointment";
+  kind: "consultation" | "appointment" | "reception";
   patientName: string;
   doctorName: string;
   reason: string;
@@ -339,6 +339,7 @@ type DoctorWorkItem = {
   priority?: string;
   consultation?: Consultation;
   appointment?: Appointment;
+  reception?: Reception;
 };
 
 const doctorStatusOptions = [
@@ -373,7 +374,6 @@ function DoctorWorkspace({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupBy, setGroupBy] = useState("none");
-  const [takingId, setTakingId] = useState<string | null>(null);
   const linkedAppointmentIds = new Set(consultations.map((item) => item.appointmentId).filter(Boolean));
   const items: DoctorWorkItem[] = [
     ...receptionRequests.map((request) => ({
@@ -468,18 +468,7 @@ function DoctorWorkspace({
     );
   };
   const takeReceptionRequest = async (request: Reception) => {
-    setTakingId(request.id);
-    try {
-      const doctor = await personnelService.getDoctors();
-      const mine = doctor.find((entry) => entry.userId === user?.id);
-      if (!mine) throw new Error("Profil médecin introuvable");
-      await receptionService.assignDoctor(request.id, mine.id);
-      setReceptionRequests((current) => current.filter((entry) => entry.id !== request.id));
-      toast({ title: "Patient pris en charge" });
       navigate("/dashboard/consultations", { state: { openReceptionId: request.id } });
-    } catch (error) {
-      toast({ variant: "destructive", title: "Prise en charge impossible", description: apiMessage(error) });
-    } finally { setTakingId(null); }
   };
   const statusClassName = (status: DoctorWorkItem["status"]) => (
     consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.className
@@ -701,7 +690,7 @@ function DoctorWorkspace({
                 <p>{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</p>
                 <p>{item.doctorName || "Médecin non renseigné"}</p>
                 {item.priority && <Badge variant="outline" className="mt-1 border-warning/40 text-warning">{item.priority}</Badge>}
-                {item.reception && <Button size="sm" className="mt-2" disabled={takingId === item.id} onClick={(event) => { event.stopPropagation(); void takeReceptionRequest(item.reception!); }}>Prendre en charge</Button>}
+                {item.reception && <Button size="sm" className="mt-2" onClick={(event) => { event.stopPropagation(); takeReceptionRequest(item.reception!); }}>Consulter</Button>}
               </div>
             </Card>
           )}

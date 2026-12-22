@@ -267,6 +267,15 @@ export default function Consultations() {
     navigate(location.pathname, { replace: true, state: null });
   }, [consultations, location.pathname, location.state, navigate, openDetail]);
 
+  useEffect(() => {
+    const receptionId = (location.state as { openReceptionId?: string } | null)?.openReceptionId;
+    if (!receptionId) return;
+    const entry = waitingQueue.find((item) => item.id === receptionId);
+    if (!entry) return;
+    startFromWaiting(entry);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [waitingQueue, location.pathname, location.state, navigate]);
+
   const sheetFor = (patientId: string, doctorId: string, date?: string): Omit<OrdonnanceSheet, "lines" | "recommendations"> => {
     const patient = patients.find((item) => item.id === patientId);
     const doctor = doctors.find((item) => item.id === doctorId);

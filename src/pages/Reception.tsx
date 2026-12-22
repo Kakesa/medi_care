@@ -39,6 +39,8 @@ import { appointmentService } from "@/services/appointmentService";
 import type { Appointment, Patient, Personnel, Reception } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { Link, useNavigate } from "react-router-dom";
+import Patients from "@/pages/Patients";
+import Consultations from "@/pages/Consultations";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 const priorityConfig = {
@@ -296,7 +298,7 @@ export default function ReceptionPage() {
       description="Organisez les arrivées, la file d’attente et l’orientation des patients."
       view={view}
       onViewChange={setView}
-      searchQuery={searchQuery}
+      searchQuery={view === "patients" || view === "consultations" ? "" : searchQuery}
       onSearchQueryChange={setSearchQuery}
       searchPlaceholder="Rechercher un patient, un dossier ou un motif..."
       statusFilter={statusFilter}
@@ -314,7 +316,8 @@ export default function ReceptionPage() {
           </Button>
         </div>
       )}
-    >
+      >
+      {view === "patients" ? <Patients /> : view === "consultations" ? <Consultations /> : <>
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
@@ -574,6 +577,7 @@ export default function ReceptionPage() {
           emptyMessage="Aucun patient ne correspond à ces critères."
         />
       )}
+      </>}
     </WorkspaceShell>
   );
 }

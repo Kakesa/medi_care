@@ -4,6 +4,7 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
 import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
 import { ConsultationMoveMenu } from "@/components/workspace/ConsultationMoveMenu";
@@ -386,7 +387,7 @@ function DoctorWorkspace({
       date: request.createdAt,
       time: request.arrivalTime,
       status: "todo" as const,
-      statusLabel: "Demande · En attente",
+      statusLabel: "� traiter",
       priority: request.priority,
       reception: request,
     })),
@@ -690,7 +691,7 @@ function DoctorWorkspace({
                 <p>{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</p>
                 <p>{item.doctorName || "Médecin non renseigné"}</p>
                 {item.priority && <Badge variant="outline" className="mt-1 border-warning/40 text-warning">{item.priority}</Badge>}
-                {item.reception && <Button size="sm" className="mt-2" onClick={(event) => { event.stopPropagation(); takeReceptionRequest(item.reception!); }}>Consulter</Button>}
+                {item.reception && <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}><Button size="sm" onClick={() => takeReceptionRequest(item.reception!)}>Consulter</Button><Select value={item.reception.status} onValueChange={(value) => void updateReceptionStatus(item.reception!, value as Reception["status"])}><SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="waiting">En attente</SelectItem><SelectItem value="in_consultation">Pris en charge</SelectItem><SelectItem value="completed">Termin�</SelectItem><SelectItem value="cancelled">Annul�</SelectItem></SelectContent></Select></div>}
               </div>
             </Card>
           )}

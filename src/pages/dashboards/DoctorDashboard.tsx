@@ -73,6 +73,9 @@ export default function DoctorDashboard() {
         consultations={consultations}
         patientRequests={patientRequests}
         respondingId={respondingId}
+        onConsultationUpdate={(updated) => setConsultations((current) =>
+          current.map((item) => item.id === updated.id ? updated : item)
+        )}
         onRespond={respond}
       />
     );
@@ -346,12 +349,14 @@ function DoctorWorkspace({
   consultations,
   patientRequests,
   respondingId,
+  onConsultationUpdate,
   onRespond,
 }: {
   appointments: Appointment[];
   consultations: Consultation[];
   patientRequests: Appointment[];
   respondingId: string | null;
+  onConsultationUpdate: (consultation: Consultation) => void;
   onRespond: (id: string, decision: "accept" | "decline") => void;
 }) {
   const navigate = useNavigate();
@@ -414,7 +419,7 @@ function DoctorWorkspace({
       const updated = status === "completed"
         ? await consultationService.complete(id)
         : await consultationService.update(id, { status });
-      setConsultations((current) => current.map((item) => item.id === id ? updated : item));
+      onConsultationUpdate(updated);
       window.dispatchEvent(new Event("notifications:refresh"));
       toast({
         title: status === "completed" ? "Consultation terminée" : "Statut mis à jour",

@@ -101,7 +101,7 @@ export const listReception = asyncHandler(async (req: Request, res: Response) =>
   res.json(await receptionService.listReception(org(req), req.query as never));
 });
 export const waitingReception = asyncHandler(async (req: Request, res: Response) => {
-  res.json(await receptionService.waitingReception(org(req)));
+  res.json(await receptionService.waitingReception(auth(req), org(req)));
 });
 export const receptionStats = asyncHandler(async (req: Request, res: Response) => {
   res.json(await receptionService.todayReceptionStats(org(req)));
@@ -111,6 +111,9 @@ export const getReception = asyncHandler(async (req: Request, res: Response) => 
 });
 export const createReception = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json(await receptionService.createReception(auth(req), org(req), req.body, req.ip));
+});
+export const createConsultationRequest = asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json(await receptionService.createConsultationRequest(auth(req), org(req), req.body, req.ip));
 });
 export const updateReception = asyncHandler(async (req: Request, res: Response) => {
   res.json(await receptionService.updateReception(auth(req), org(req), req.params.id, req.body, req.ip));

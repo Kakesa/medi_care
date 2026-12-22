@@ -47,10 +47,33 @@ export default function DoctorDashboard() {
       if (appointmentResult.status === "fulfilled") setAppointments(appointmentResult.value.data);
       if (consultationResult.status === "fulfilled") setConsultations(consultationResult.value.data);
       if (patientResult.status === "fulfilled") setPatients(patientResult.value.data);
-      try { setReceptionRequests(await receptionService.getWaiting()); } catch { setReceptionRequests([]); }
     };
     void load();
+    const refresh = () => void load();
+    window.addEventListener("consultations:refresh", refresh);
+    return () => window.removeEventListener("consultations:refresh", refresh);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadReceptionRequests = async () => {
+      try {
+        const requests = await receptionService.getWaiting();
+        if (active) setReceptionRequests(requests);
+      } catch (error) {
+        if (active) toast({ variant: "destructive", title: "Demandes indisponibles", description: apiMessage(error) });
+      }
+    };
+    const refresh = () => void loadReceptionRequests();
+    void loadReceptionRequests();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [toast]);
 
   const todayAppointments = appointments.filter((appointment) => appointment.date === todayIso() && appointment.status !== "cancelled");
   const pendingAppointments = appointments.filter((appointment) => appointment.status === "pending");
@@ -383,11 +406,11 @@ function DoctorWorkspace({
       kind: "reception" as const,
       patientName: request.patientName,
       doctorName: request.assignedDoctor || "Médecin destinataire",
-      reason: request.reason,
-      date: request.createdAt,
-      time: request.arrivalTime,
+      reason: request.consultationType || request.reason,
+      date: request.scheduledDate || request.createdAt,
+      time: request.scheduledTime || request.arrivalTime,
       status: "todo" as const,
-      statusLabel: "� traiter",
+      statusLabel: request.status === "waiting" ? "En attente" : "À traiter",
       priority: request.priority,
       reception: request,
     })),
@@ -469,8 +492,8 @@ function DoctorWorkspace({
       />
     );
   };
-  const takeReceptionRequest = async (request: Reception) => {
-      navigate("/dashboard/consultations", { state: { openReceptionId: request.id } });
+  const takeReceptionRequest = (request: Reception) => {
+    navigate("/dashboard/consultations", { state: { openReceptionId: request.id } });
   };
   const statusClassName = (status: DoctorWorkItem["status"]) => (
     consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.className
@@ -501,10 +524,10 @@ function DoctorWorkspace({
       rows: filteredItems.filter((item) => getGroupLabel(item) === label),
     }));
   const columns = [
-    { id: "todo", label: "À traiter" },
-    { id: "in_progress", label: "En cours" },
-    { id: "treatment_review", label: "En revue de traitement" },
-    { id: "completed", label: "Terminé" },
+    { id: "todo", title: "À traiter" },
+    { id: "in_progress", title: "En cours" },
+    { id: "treatment_review", title: "En revue de traitement" },
+    { id: "completed", title: "Terminé" },
   ];
   const chartData = [
     { name: "À traiter", value: items.filter((item) => item.status === "todo").length, color: "hsl(var(--primary))" },
@@ -524,6 +547,8 @@ function DoctorWorkspace({
   const openItem = (item: DoctorWorkItem) => {
     if (item.consultation) {
       navigate("/dashboard/consultations", { state: { openConsultationId: item.id } });
+    } else if (item.reception) {
+      navigate(`/dashboard/patients/${item.reception.patientId}`);
     } else {
       navigate("/dashboard/appointments");
     }
@@ -672,16 +697,25 @@ function DoctorWorkspace({
       )}
 
       {view === "board" && (
-        <WorkspaceKanban
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Le tableau affiche les consultations enregistrées. Cliquez sur le statut d’une consultation pour le modifier.
+        </p>
+      )}
+      {view === "board" && (
+        <WorkspaceKanban<DoctorWorkItem>
           columns={columns.map((column) => ({
             ...column,
-            items: filteredItems.filter((item) => item.status === column.id),
+              items: filteredItems.filter((item) => (item.consultation || item.reception) && item.status === column.id),
           }))}
           getKey={(item) => item.key}
           renderCard={(item) => (
             <Card className="cursor-pointer p-4 transition-shadow hover:shadow-md" onClick={() => openItem(item)}>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0"><p className="truncate font-semibold">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">Réf. {recordReference(item)}</p></div>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{item.patientName}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Réf. {recordReference(item)}</p>
+                  {item.reception && <p className="text-xs text-muted-foreground">Dossier · {item.reception.patientId.slice(-8).toUpperCase()}</p>}
+                </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {item.consultation ? (
                     renderMoveMenu(item, true)
@@ -694,8 +728,25 @@ function DoctorWorkspace({
               <div className="mt-3 space-y-1 text-xs text-muted-foreground">
                 <p>{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</p>
                 <p>{item.doctorName || "Médecin non renseigné"}</p>
+                {item.reception?.serviceName && <p>{item.reception.serviceName}</p>}
+                {item.reception?.notes && <p className="line-clamp-2">{item.reception.notes}</p>}
                 {item.priority && <Badge variant="outline" className="mt-1 border-warning/40 text-warning">{item.priority}</Badge>}
-                {item.reception && <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}><Button size="sm" onClick={() => takeReceptionRequest(item.reception!)}>Consulter</Button><Select value={item.reception.status} onValueChange={(value) => void updateReceptionStatus(item.reception!, value as Reception["status"])}><SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="waiting">En attente</SelectItem><SelectItem value="in_consultation">Pris en charge</SelectItem><SelectItem value="completed">Termin�</SelectItem><SelectItem value="cancelled">Annul�</SelectItem></SelectContent></Select></div>}
+                {item.reception && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                    <Button size="sm" onClick={() => takeReceptionRequest(item.reception!)}>Commencer la consultation</Button>
+                    {item.reception.source !== "consultation_request" && (
+                      <Select value={item.reception.status} onValueChange={(value) => void updateReceptionStatus(item.reception!, value as Reception["status"])}>
+                        <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="waiting">En attente</SelectItem>
+                          <SelectItem value="in_consultation">Pris en charge</SelectItem>
+                          <SelectItem value="completed">Terminé</SelectItem>
+                          <SelectItem value="cancelled">Annulé</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                )}
               </div>
             </Card>
           )}

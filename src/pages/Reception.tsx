@@ -7,9 +7,11 @@ import {
   Stethoscope,
   XCircle,
   UserPlus,
-  ArrowRight
+  ArrowRight,
+  CalendarPlus,
 } from "lucide-react";
 import { PatientSelect } from "@/components/patients/PatientSelect";
+import { StaffSchedulingFields } from "@/components/forms/StaffSchedulingFields";
 import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
 import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,7 @@ import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -36,12 +39,13 @@ import { receptionService } from "@/services/receptionService";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
 import { appointmentService } from "@/services/appointmentService";
-import type { Appointment, Patient, Personnel, Reception } from "@/types";
+import type { Appointment, Patient, Personnel, Reception, ReceptionPriority } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { Link, useNavigate } from "react-router-dom";
 import Patients from "@/pages/Patients";
 import Consultations from "@/pages/Consultations";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { CONSULTATION_REQUEST_TYPES } from "@/lib/consultationRequestTypes";
 
 const priorityConfig = {
   low: { label: "Faible", color: "bg-info/10 text-info border-info/20" },
@@ -51,8 +55,9 @@ const priorityConfig = {
 };
 
 const statusConfig = {
+  to_process: { label: "À traiter", color: "bg-info/10 text-info", icon: Clock },
   waiting: { label: "En attente", color: "bg-muted text-muted-foreground", icon: Clock },
-  in_consultation: { label: "En consultation", color: "bg-primary/10 text-primary", icon: Stethoscope },
+  in_consultation: { label: "En cours", color: "bg-primary/10 text-primary", icon: Stethoscope },
   completed: { label: "Terminé", color: "bg-success/10 text-success", icon: CheckCircle },
   cancelled: { label: "Annulé", color: "bg-destructive/10 text-destructive", icon: XCircle }
 };
@@ -69,6 +74,19 @@ function todayIso() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function emptyConsultationRequest() {
+  return {
+    patientId: "",
+    doctorId: "",
+    date: todayIso(),
+    time: "09:00",
+    duration: "30",
+    consultationType: "",
+    priority: "medium" as ReceptionPriority,
+    notes: "",
+  };
+}
+
 export default function ReceptionPage() {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -78,9 +96,17 @@ export default function ReceptionPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isConsultationRequestOpen, setIsConsultationRequestOpen] = useState(false);
+  const [isSavingConsultationRequest, setIsSavingConsultationRequest] = useState(false);
+  const [consultationRequest, setConsultationRequest] = useState(emptyConsultationRequest);
+  const [searchedPatients, setSearchedPatients] = useState<Patient[]>([]);
   const [view, setView] = useState<WorkspaceView>("summary");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupBy, setGroupBy] = useState("none");
+  const [doctorFilter, setDoctorFilter] = useState("all");
+  const [serviceFilter, setServiceFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   
   const [formData, setFormData] = useState({
     patientId: "",
@@ -113,12 +139,86 @@ export default function ReceptionPage() {
     }
   }, [toast]);
 
+  const searchRequestPatients = useCallback(async (search: string) => {
+    if (!search.trim()) return;
+    try {
+      const result = await patientService.getAll({ limit: 40, search: search.trim() });
+      setSearchedPatients(result.data);
+    } catch (error) {
+      toast({ variant: "destructive", title: "Recherche impossible", description: apiMessage(error) });
+    }
+  }, [toast]);
+
   useEffect(() => {
     void loadReception();
   }, [loadReception]);
 
   const handleChange = (field: string, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleConsultationRequestChange = (field: string, value: string) => {
+    setConsultationRequest((current) => {
+      switch (field) {
+        case "patientId": return { ...current, patientId: value };
+        case "doctorId": return { ...current, doctorId: value };
+        case "date": return { ...current, date: value };
+        case "time": return { ...current, time: value };
+        case "duration": return { ...current, duration: value };
+        case "consultationType": return { ...current, consultationType: value };
+        case "priority": return { ...current, priority: value as ReceptionPriority };
+        case "notes": return { ...current, notes: value };
+        default: return current;
+      }
+    });
+  };
+
+  const submitConsultationRequest = async () => {
+    const duration = Number(consultationRequest.duration);
+    if (
+      !consultationRequest.patientId
+      || !consultationRequest.doctorId
+      || !consultationRequest.consultationType
+      || !consultationRequest.date
+      || !consultationRequest.time
+      || !Number.isInteger(duration)
+      || duration < 5
+      || duration > 480
+    ) {
+      toast({
+        variant: "destructive",
+        title: "Informations requises",
+        description: "Sélectionnez un patient, un médecin, un type de consultation et un horaire valide.",
+      });
+      return;
+    }
+    const consultationType = CONSULTATION_REQUEST_TYPES.find((type) => type === consultationRequest.consultationType);
+    if (!consultationType) {
+      toast({ variant: "destructive", title: "Type invalide", description: "Sélectionnez un type de consultation dans la liste." });
+      return;
+    }
+    setIsSavingConsultationRequest(true);
+    try {
+      await receptionService.createConsultationRequest({
+        patientId: consultationRequest.patientId,
+        doctorId: consultationRequest.doctorId,
+        consultationType,
+        date: consultationRequest.date,
+        time: consultationRequest.time,
+        duration,
+        priority: consultationRequest.priority,
+        notes: consultationRequest.notes || undefined,
+      });
+      setIsConsultationRequestOpen(false);
+      setConsultationRequest(emptyConsultationRequest());
+      window.dispatchEvent(new Event("notifications:refresh"));
+      toast({ title: "Demande transmise", description: "La demande est dans la file du médecin sélectionné." });
+      await loadReception();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Demande non enregistrée", description: apiMessage(error) });
+    } finally {
+      setIsSavingConsultationRequest(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -200,47 +300,76 @@ export default function ReceptionPage() {
     }
   };
 
+  const handleDoctorReassignment = async (id: string, doctorId: string) => {
+    try {
+      await receptionService.assignDoctor(id, doctorId);
+      toast({ title: "Médecin mis à jour", description: "La demande reste dans la file de traitement." });
+      await loadReception();
+    } catch (error) {
+      toast({ variant: "destructive", title: "Orientation impossible", description: apiMessage(error) });
+    }
+  };
+
   const query = searchQuery.trim().toLocaleLowerCase("fr");
   const filteredList = receptionList.filter((entry) => {
     const matchesQuery = !query
       || entry.patientName.toLocaleLowerCase("fr").includes(query)
       || entry.reason.toLocaleLowerCase("fr").includes(query)
       || entry.id.toLocaleLowerCase("fr").includes(query)
-      || entry.assignedDoctor?.toLocaleLowerCase("fr").includes(query);
-    return matchesQuery && (statusFilter === "all" || entry.status === statusFilter);
+      || entry.patientId.toLocaleLowerCase("fr").includes(query)
+      || entry.assignedDoctor?.toLocaleLowerCase("fr").includes(query)
+      || entry.serviceName?.toLocaleLowerCase("fr").includes(query)
+      || entry.consultationType?.toLocaleLowerCase("fr").includes(query);
+    const matchesDoctor = doctorFilter === "all"
+      || (doctorFilter === "unassigned" ? !entry.doctorId : entry.doctorId === doctorFilter);
+    const matchesService = serviceFilter === "all" || entry.serviceName === serviceFilter;
+    const matchesPriority = priorityFilter === "all" || entry.priority === priorityFilter;
+    const matchesType = typeFilter === "all" || entry.consultationType === typeFilter;
+    return matchesQuery
+      && matchesDoctor
+      && matchesService
+      && matchesPriority
+      && matchesType
+      && (statusFilter === "all" || entry.status === statusFilter);
   }).sort((a, b) => {
-    if (a.status === "waiting" && b.status !== "waiting") return -1;
-    if (a.status !== "waiting" && b.status === "waiting") return 1;
+    const aWaiting = a.status === "to_process" || a.status === "waiting";
+    const bWaiting = b.status === "to_process" || b.status === "waiting";
+    if (aWaiting && !bWaiting) return -1;
+    if (!aWaiting && bWaiting) return 1;
     return priorityOrder[a.priority] - priorityOrder[b.priority];
   });
 
-  const waitingCount = receptionList.filter(r => r.status === "waiting").length;
+  const toProcessCount = receptionList.filter((entry) => entry.status === "to_process").length;
+  const waitingCount = receptionList.filter((entry) => entry.status === "waiting" || entry.status === "to_process").length;
   const inConsultationCount = receptionList.filter(r => r.status === "in_consultation").length;
+  const assignedCount = receptionList.filter((entry) => Boolean(entry.doctorId) && entry.status !== "cancelled").length;
   const waitingPatients = receptionList
-    .filter((entry) => entry.status === "waiting")
+    .filter((entry) => entry.status === "waiting" || entry.status === "to_process")
     .sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
-  const newPatientIds = new Set(patients
-    .filter((patient) => patient.createdAt.slice(0, 10) === todayIso())
-    .map((patient) => patient.id));
-  const isNewArrival = (entry: Reception) => newPatientIds.has(entry.patientId)
-    && entry.createdAt.slice(0, 10) === todayIso();
+  const availableDoctors = doctors.filter((doctor) => Boolean(doctor.userId));
+  const serviceOptions = Array.from(new Set(receptionList.map((entry) => entry.serviceName).filter((value): value is string => Boolean(value)))).sort();
   const groupedEntries = groupBy === "none"
     ? [{ label: "", entries: filteredList }]
     : Array.from(new Set(filteredList.map((entry) => {
       if (groupBy === "priority") return priorityConfig[entry.priority].label;
       if (groupBy === "doctor") return entry.assignedDoctor || "Non orienté";
+      if (groupBy === "service") return entry.serviceName || "Service non renseigné";
+      if (groupBy === "type") return entry.consultationType || "Arrivée sans demande";
       return statusConfig[entry.status].label;
     }))).map((label) => ({
       label,
       entries: filteredList.filter((entry) => (
         (groupBy === "priority" ? priorityConfig[entry.priority].label
           : groupBy === "doctor" ? entry.assignedDoctor || "Non orienté"
-            : statusConfig[entry.status].label) === label
+            : groupBy === "service" ? entry.serviceName || "Service non renseigné"
+              : groupBy === "type" ? entry.consultationType || "Arrivée sans demande"
+                : statusConfig[entry.status].label) === label
       )),
     }));
   const chartData = [
-    { name: "En attente", value: waitingCount, color: "hsl(var(--warning))" },
-    { name: "En consultation", value: inConsultationCount, color: "hsl(var(--primary))" },
+    { name: "À traiter", value: toProcessCount, color: "hsl(var(--info))" },
+    { name: "En attente", value: receptionList.filter((entry) => entry.status === "waiting").length, color: "hsl(var(--warning))" },
+    { name: "En cours", value: inConsultationCount, color: "hsl(var(--primary))" },
     { name: "Terminés", value: receptionList.filter((entry) => entry.status === "completed").length, color: "hsl(var(--success))" },
     { name: "Annulés", value: receptionList.filter((entry) => entry.status === "cancelled").length, color: "hsl(var(--muted-foreground))" },
   ];
@@ -248,8 +377,9 @@ export default function ReceptionPage() {
   const recentEntries = [...receptionList].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   const statusOptions = [
     { value: "all", label: "Tous les statuts" },
+    { value: "to_process", label: "À traiter" },
     { value: "waiting", label: "En attente" },
-    { value: "in_consultation", label: "En consultation" },
+    { value: "in_consultation", label: "En cours" },
     { value: "completed", label: "Terminé" },
     { value: "cancelled", label: "Annulé" },
   ];
@@ -258,39 +388,65 @@ export default function ReceptionPage() {
     { value: "status", label: "Par statut" },
     { value: "priority", label: "Par priorité" },
     { value: "doctor", label: "Par médecin" },
+    { value: "service", label: "Par service" },
+    { value: "type", label: "Par type de consultation" },
   ];
   const queueColumns = [
-    { id: "new", label: "Nouveaux patients", items: filteredList.filter((entry) => entry.status === "waiting" && isNewArrival(entry)) },
-    { id: "waiting", label: "En attente de consultation", items: filteredList.filter((entry) => entry.status === "waiting" && !isNewArrival(entry)) },
-    { id: "in_consultation", label: "En cours de prise en charge", items: filteredList.filter((entry) => entry.status === "in_consultation") },
-    { id: "completed", label: "Orientés / Terminés", items: filteredList.filter((entry) => entry.status === "completed") },
+    { id: "to_process", title: "À traiter", items: filteredList.filter((entry) => entry.status === "to_process") },
+    { id: "in_consultation", title: "En cours", items: filteredList.filter((entry) => entry.status === "in_consultation") },
+    { id: "waiting", title: "En attente", items: filteredList.filter((entry) => entry.status === "waiting") },
+    { id: "completed", title: "Terminé", items: filteredList.filter((entry) => entry.status === "completed") },
   ];
   const formatDate = (date: string) => {
     if (!date) return "—";
     const parsed = new Date(`${date.slice(0, 10)}T00:00:00`);
     return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString("fr-FR");
   };
-  const renderQueueActions = (entry: Reception) => (
-    <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-      {entry.status === "waiting" && (
-        <Select onValueChange={(doctorId) => handleStatusChange(entry.id, "in_consultation", doctorId)}>
-          <SelectTrigger className="h-8 w-auto text-xs">
-            <span className="flex items-center">Orienter <ArrowRight className="ml-1 h-3.5 w-3.5" /></span>
-          </SelectTrigger>
-          <SelectContent>
-            {doctors.map((doctor) => (
-              <SelectItem key={doctor.id} value={doctor.id}>Dr. {doctor.firstName} {doctor.lastName}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      {entry.status === "in_consultation" && (
-        <Button variant="outline" size="sm" onClick={() => handleStatusChange(entry.id, "completed")}>
-          <CheckCircle className="mr-1 h-4 w-4" />Terminer
-        </Button>
-      )}
-    </div>
-  );
+  const renderQueueActions = (entry: Reception) => {
+    if (entry.source === "consultation_request") {
+      return (
+        <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+          <Select value={entry.doctorId || ""} onValueChange={(doctorId) => void handleDoctorReassignment(entry.id, doctorId)}>
+            <SelectTrigger className="h-8 w-auto text-xs">
+              <span className="flex items-center">Réorienter <ArrowRight className="ml-1 h-3.5 w-3.5" /></span>
+            </SelectTrigger>
+            <SelectContent>
+              {availableDoctors.map((doctor) => (
+                <SelectItem key={doctor.id} value={doctor.id}>Dr. {doctor.firstName} {doctor.lastName}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {entry.status === "to_process" && (
+            <Button variant="outline" size="sm" onClick={() => handleStatusChange(entry.id, "waiting")}>Mettre en attente</Button>
+          )}
+          {entry.status === "waiting" && (
+            <Button variant="outline" size="sm" onClick={() => handleStatusChange(entry.id, "to_process")}>À traiter</Button>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+        {entry.status === "waiting" && (
+          <Select onValueChange={(doctorId) => handleStatusChange(entry.id, "in_consultation", doctorId)}>
+            <SelectTrigger className="h-8 w-auto text-xs">
+              <span className="flex items-center">Orienter <ArrowRight className="ml-1 h-3.5 w-3.5" /></span>
+            </SelectTrigger>
+            <SelectContent>
+              {doctors.map((doctor) => (
+                <SelectItem key={doctor.id} value={doctor.id}>Dr. {doctor.firstName} {doctor.lastName}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {entry.status === "in_consultation" && (
+          <Button variant="outline" size="sm" onClick={() => handleStatusChange(entry.id, "completed")}>
+            <CheckCircle className="mr-1 h-4 w-4" />Terminer
+          </Button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <WorkspaceShell
@@ -310,14 +466,96 @@ export default function ReceptionPage() {
       action={(
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild><Link to="/dashboard/appointments">Créer un rendez-vous</Link></Button>
-          <Button variant="outline" asChild><Link to="/dashboard/consultations">Nouvelle consultation</Link></Button>
+          <Button variant="outline" onClick={() => { setConsultationRequest(emptyConsultationRequest()); setIsConsultationRequestOpen(true); }}>
+            Nouvelle consultation
+          </Button>
           <Button variant="hero" onClick={() => setIsDialogOpen(true)}>
             <UserPlus className="mr-2 h-4 w-4" />Enregistrer un patient
           </Button>
         </div>
       )}
       >
+      <Dialog open={isConsultationRequestOpen} onOpenChange={setIsConsultationRequestOpen}>
+        <DialogContent
+          className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:p-0"
+          onEscapeKeyDown={(event) => { if (isSavingConsultationRequest) event.preventDefault(); }}
+          onPointerDownOutside={(event) => { if (isSavingConsultationRequest) event.preventDefault(); }}
+        >
+          <DialogHeader className="border-b px-5 py-4">
+            <div className="flex items-center gap-3 pr-6">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <CalendarPlus className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle>Nouvelle consultation</DialogTitle>
+                <DialogDescription className="mt-1">Enregistrez une demande et transmettez-la au médecin responsable.</DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+          <fieldset disabled={isSavingConsultationRequest} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <StaffSchedulingFields
+              mode="consultation-request"
+              value={consultationRequest}
+              patients={Array.from(new Map([...patients, ...searchedPatients].map((patient) => [patient.id, patient])).values())}
+              doctors={availableDoctors}
+              onChange={handleConsultationRequestChange}
+              onPatientSearch={searchRequestPatients}
+              disabled={isSavingConsultationRequest}
+            />
+          </fieldset>
+          <div className="shrink-0 border-t bg-background px-5 py-4">
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1" onClick={() => setIsConsultationRequestOpen(false)} disabled={isSavingConsultationRequest}>
+                Annuler
+              </Button>
+              <Button
+                className="flex-1"
+                variant="hero"
+                type="button"
+                aria-busy={isSavingConsultationRequest}
+                onClick={() => void submitConsultationRequest()}
+                disabled={isSavingConsultationRequest}
+              >
+                {isSavingConsultationRequest ? "Transmission..." : "Créer la demande"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
       {view === "patients" ? <Patients /> : view === "consultations" ? <Consultations /> : <>
+      {(view === "list" || view === "board") && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Select value={doctorFilter} onValueChange={setDoctorFilter}>
+            <SelectTrigger><SelectValue placeholder="Tous les médecins" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous les médecins</SelectItem>
+              <SelectItem value="unassigned">Non orienté</SelectItem>
+              {doctors.map((doctor) => <SelectItem key={doctor.id} value={doctor.id}>Dr. {doctor.firstName} {doctor.lastName}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={serviceFilter} onValueChange={setServiceFilter}>
+            <SelectTrigger><SelectValue placeholder="Tous les services" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous les services</SelectItem>
+              {serviceOptions.map((service) => <SelectItem key={service} value={service}>{service}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+            <SelectTrigger><SelectValue placeholder="Toutes les priorités" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Toutes les priorités</SelectItem>
+              {Object.entries(priorityConfig).map(([priority, config]) => <SelectItem key={priority} value={priority}>{config.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger><SelectValue placeholder="Tous les types" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous les types</SelectItem>
+              {CONSULTATION_REQUEST_TYPES.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
@@ -435,9 +673,9 @@ export default function ReceptionPage() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               { label: "Patients enregistrés aujourd’hui", value: todayArrivals, icon: UserPlus, tone: "text-primary bg-primary/10" },
-              { label: "Consultations à programmer", value: appointments.filter((appointment) => appointment.status === "pending").length, icon: Calendar, tone: "text-info bg-info/10" },
+              { label: "Consultations à programmer", value: appointments.filter((appointment) => appointment.status === "pending").length + toProcessCount, icon: Calendar, tone: "text-info bg-info/10" },
               { label: "Patients en attente", value: waitingCount, icon: Clock, tone: "text-warning bg-warning/10" },
-              { label: "Patients orientés", value: inConsultationCount, icon: Stethoscope, tone: "text-success bg-success/10" },
+              { label: "Patients orientés vers un médecin", value: assignedCount, icon: Stethoscope, tone: "text-success bg-success/10" },
             ].map(({ label, value, icon: Icon, tone }) => (
               <Card key={label} className="p-4 sm:p-5">
                 <div className="flex items-center gap-3">
@@ -485,7 +723,7 @@ export default function ReceptionPage() {
               <div className="space-y-3 p-5 pt-2">
                 {recentEntries.length === 0 ? <p className="text-sm text-muted-foreground">Aucune activité récente.</p> : recentEntries.map((entry) => (
                   <button key={entry.id} type="button" onClick={() => navigate(`/dashboard/patients/${entry.patientId}`)} className="flex w-full items-center justify-between gap-3 rounded-lg bg-secondary/50 p-3 text-left transition-colors hover:bg-secondary">
-                    <span className="min-w-0"><span className="block truncate font-medium">{entry.patientName}</span><span className="block truncate text-xs text-muted-foreground">{entry.arrivalTime} · {entry.reason}</span></span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{entry.patientName}</span><span className="block truncate text-xs text-muted-foreground">{entry.source === "consultation_request" ? `${formatDate(entry.scheduledDate || "")} · ${entry.scheduledTime || ""} · ${entry.consultationType || entry.reason}` : `${entry.arrivalTime} · ${entry.reason}`}</span></span>
                     <Badge variant="outline" className={statusConfig[entry.status].color}>{statusConfig[entry.status].label}</Badge>
                   </button>
                 ))}
@@ -501,7 +739,7 @@ export default function ReceptionPage() {
             <div className="space-y-2 p-5 pt-0">
               {waitingPatients.slice(0, 5).map((entry) => (
                 <div key={entry.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0"><p className="truncate font-medium">{entry.patientName}</p><p className="truncate text-sm text-muted-foreground">{entry.arrivalTime} · {entry.reason}</p></div>
+                  <div className="min-w-0"><p className="truncate font-medium">{entry.patientName}</p><p className="truncate text-sm text-muted-foreground">{entry.source === "consultation_request" ? `${entry.consultationType || entry.reason} · ${formatDate(entry.scheduledDate || "")} à ${entry.scheduledTime || ""}` : `${entry.arrivalTime} · ${entry.reason}`}</p></div>
                   <div className="flex items-center gap-2"><Badge variant="outline" className={priorityConfig[entry.priority].color}>{priorityConfig[entry.priority].label}</Badge>{renderQueueActions(entry)}</div>
                 </div>
               ))}
@@ -523,13 +761,20 @@ export default function ReceptionPage() {
                 onClick={() => navigate(`/dashboard/patients/${entry.patientId}`)}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0"><p className="truncate font-semibold">{entry.patientName}</p><p className="mt-1 text-xs text-muted-foreground">Dossier · {entry.patientId.slice(-8).toUpperCase()}</p></div>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{entry.patientName}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Dossier · {entry.patientId.slice(-8).toUpperCase()}</p>
+                    {entry.source === "consultation_request" && <p className="text-xs text-muted-foreground">Demande · {entry.id.slice(-8).toUpperCase()}</p>}
+                  </div>
                   <Badge variant="outline" className={statusConfig[entry.status].color}><StatusIcon className="mr-1 h-3 w-3" />{statusConfig[entry.status].label}</Badge>
                 </div>
-                <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{entry.reason}</p>
+                <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{entry.consultationType || entry.reason}</p>
                 <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-                  <p>Arrivée à {entry.arrivalTime}</p>
+                  {entry.source === "consultation_request"
+                    ? <p>{formatDate(entry.scheduledDate || "")} · {entry.scheduledTime || "Heure non renseignée"}{entry.duration ? ` · ${entry.duration} min` : ""}</p>
+                    : <p>Arrivée à {entry.arrivalTime}</p>}
                   <p>{entry.assignedDoctor || "Médecin à orienter"}</p>
+                  {entry.serviceName && <p>{entry.serviceName}</p>}
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <Badge variant="outline" className={priorityConfig[entry.priority].color}>{priorityConfig[entry.priority].label}</Badge>
@@ -544,10 +789,11 @@ export default function ReceptionPage() {
       {view === "list" && (
         <WorkspaceTable
           columns={[
+            { label: "Référence" },
             { label: "Patient" },
             { label: "Dossier" },
-            { label: "Motif" },
-            { label: "Arrivée" },
+            { label: "Type / Motif" },
+            { label: "Date et heure" },
             { label: "Médecin / service" },
             { label: "Priorité" },
             { label: "Statut" },
@@ -562,11 +808,12 @@ export default function ReceptionPage() {
               ariaLabel: `Ouvrir le dossier de ${entry.patientName}`,
               onClick: () => navigate(`/dashboard/patients/${entry.patientId}`),
               cells: [
+                entry.source === "consultation_request" ? entry.id.slice(-8).toUpperCase() : "—",
                 <span className="font-medium">{entry.patientName}</span>,
                 entry.patientId.slice(-8).toUpperCase(),
-                entry.reason,
-                entry.arrivalTime,
-                entry.assignedDoctor || "À orienter",
+                entry.consultationType || entry.reason,
+                entry.source === "consultation_request" ? `${formatDate(entry.scheduledDate || "")} · ${entry.scheduledTime || ""}` : entry.arrivalTime,
+                <span>{entry.assignedDoctor || "À orienter"}{entry.serviceName ? <span className="block text-xs text-muted-foreground">{entry.serviceName}</span> : null}</span>,
                 <Badge variant="outline" className={priorityConfig[entry.priority].color}>{priorityConfig[entry.priority].label}</Badge>,
                 <Badge variant="outline" className={statusConfig[entry.status].color}>{statusConfig[entry.status].label}</Badge>,
                 formatDate(entry.createdAt),

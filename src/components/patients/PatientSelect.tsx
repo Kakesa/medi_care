@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ export function PatientSelect({
   patients,
   value,
   onValueChange,
+  onSearchChange,
   placeholder = 'Rechercher un patient',
   clearLabel,
   disabled,
@@ -24,6 +25,7 @@ export function PatientSelect({
   patients: PatientOption[];
   value: string;
   onValueChange: (id: string) => void;
+  onSearchChange?: (query: string) => void;
   placeholder?: string;
   clearLabel?: string;
   disabled?: boolean;
@@ -32,10 +34,15 @@ export function PatientSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const selected = patients.find((patient) => patient.id === value);
+  useEffect(() => {
+    if (!onSearchChange) return;
+    const timer = window.setTimeout(() => onSearchChange(query), 250);
+    return () => window.clearTimeout(timer);
+  }, [onSearchChange, query]);
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('fr');
     const rows = term
-      ? patients.filter((patient) => `${patient.firstName} ${patient.lastName} ${patient.room ?? ''} ${patient.phone ?? ''}`.toLocaleLowerCase('fr').includes(term))
+      ? patients.filter((patient) => `${patient.firstName} ${patient.lastName} ${patient.id} ${patient.room ?? ''} ${patient.phone ?? ''}`.toLocaleLowerCase('fr').includes(term))
       : patients;
     return rows.slice(0, 40);
   }, [patients, query]);
@@ -64,7 +71,7 @@ export function PatientSelect({
           <Input
             autoFocus
             value={query}
-            placeholder="Nom, chambre ou téléphone"
+            placeholder="Nom, numéro de dossier ou téléphone"
             aria-label="Rechercher un patient"
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -82,11 +89,13 @@ export function PatientSelect({
                 onClick={() => choose(patient.id)}
               >
                 <span className="font-medium">{patient.firstName} {patient.lastName}</span>
-                {(patient.room || patient.phone) && (
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {[patient.room ? `Chambre ${patient.room}` : '', patient.phone ?? ''].filter(Boolean).join(' · ')}
-                  </span>
-                )}
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {[
+                    `Dossier ${patient.id.slice(-8).toUpperCase()}`,
+                    patient.room ? `Chambre ${patient.room}` : '',
+                    patient.phone ?? '',
+                  ].filter(Boolean).join(' · ')}
+                </span>
               </button>
             ))}
             {filtered.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">Aucun patient trouvé.</p>}

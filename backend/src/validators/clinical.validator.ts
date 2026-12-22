@@ -138,6 +138,7 @@ const consultationWrite = {
 export const listConsultationsSchema = envelope(empty, paginationSchema);
 export const createConsultationSchema = envelope(z.object({
   ...consultationWrite,
+  receptionId: objectIdSchema.optional(),
   status: z.enum(['todo', 'in_progress', 'treatment_review']).optional(),
   billableServiceId: objectIdSchema.optional(),
 }));
@@ -159,6 +160,45 @@ export const consultationByDoctorSchema = envelope(empty, empty, paramsDoctor);
 export const consultationByPatientSchema = envelope(empty, empty, paramsPatient);
 
 export const listReceptionSchema = envelope(empty, paginationSchema);
+const consultationRequestTypes = [
+  'GÉNÉRALE',
+  'PÉDIATRIE',
+  'GYNÉCOLOGIE',
+  'CARDIOLOGIE',
+  'CONTRÔLE',
+  'URGENCE',
+  'CONSULTATION SPÉCIALISÉE',
+  'DERMATOLOGIE',
+  'OPHTALMOLOGIE',
+  'ORL',
+  'NEUROLOGIE',
+  'PNEUMOLOGIE',
+  'GASTRO-ENTÉROLOGIE',
+  'UROLOGIE',
+  'NÉPHROLOGIE',
+  'ENDOCRINOLOGIE',
+  'TRAUMATOLOGIE',
+  'ORTHOPÉDIE',
+  'PSYCHIATRIE',
+  'ONCOLOGIE',
+  'MÉDECINE INTERNE',
+  'INFECTIOLOGIE',
+  'DENTISTERIE',
+  'MATERNITÉ / OBSTÉTRIQUE',
+  'NUTRITION',
+] as const;
+export const createConsultationRequestSchema = envelope(
+  z.object({
+    patientId: objectIdSchema,
+    doctorId: objectIdSchema,
+    consultationType: z.enum(consultationRequestTypes),
+    date: z.coerce.date(),
+    time: z.string().regex(/^\d{2}:\d{2}$/, 'Heure invalide'),
+    duration: z.coerce.number().int().min(5).max(480),
+    priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+    notes: optionalText,
+  })
+);
 export const createReceptionSchema = envelope(
   z.object({
     patientId: objectIdSchema,
@@ -173,7 +213,7 @@ export const updateReceptionSchema = envelope(
     reason: z.string().min(1).max(500).optional(),
     priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
     notes: optionalText,
-    status: z.enum(['waiting', 'in_consultation', 'completed', 'cancelled']).optional(),
+    status: z.enum(['to_process', 'waiting', 'in_consultation', 'completed', 'cancelled']).optional(),
     assignedDoctor: z.string().max(160).optional(),
   }),
   empty,
@@ -181,7 +221,7 @@ export const updateReceptionSchema = envelope(
 );
 export const receptionStatusSchema = envelope(
   z.object({
-    status: z.enum(['waiting', 'in_consultation', 'completed', 'cancelled']),
+    status: z.enum(['to_process', 'waiting', 'in_consultation', 'completed', 'cancelled']),
     assignedDoctor: z.string().max(160).optional(),
   }),
   empty,

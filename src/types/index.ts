@@ -2,6 +2,8 @@
 // Types centralisés pour l'application SIH
 // ============================================
 
+import type { ConsultationRequestType } from '../lib/consultationRequestTypes';
+
 // ============ Enums ============
 
 export type UserRole =
@@ -36,7 +38,7 @@ export type AppointmentType = 'consultation' | 'followup' | 'exam' | 'emergency'
 export type AppointmentStatus = 'pending' | 'confirmed' | 'cancelled' | 'completed';
 export type ConsultationStatus = 'todo' | 'in_progress' | 'treatment_review' | 'completed';
 export type ReceptionPriority = 'low' | 'medium' | 'high' | 'urgent';
-export type ReceptionStatus = 'waiting' | 'in_consultation' | 'completed' | 'cancelled';
+export type ReceptionStatus = 'to_process' | 'waiting' | 'in_consultation' | 'completed' | 'cancelled';
 export type ExamType = 'laboratory' | 'imaging' | 'biopsy' | 'other';
 export type ExamStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 export type NotificationType = 'appointment' | 'patient_arrival' | 'exam_result' | 'pharmacy' | 'general' | 'billing' | 'shift';
@@ -199,6 +201,7 @@ export interface Consultation {
   doctorId: string;
   doctorName: string;
   appointmentId?: string;
+  receptionEntryId?: string;
   date: string;
   diagnosis: string;
   symptoms: string[];
@@ -223,6 +226,7 @@ export interface CreateConsultationData {
   doctorId: string;
   doctorName: string;
   appointmentId?: string;
+  receptionId?: string;
   diagnosis: string;
   symptoms: string[];
   allergies?: string[];
@@ -250,8 +254,14 @@ export interface Reception {
   id: string;
   patientId: string;
   patientName: string;
+  source: 'arrival' | 'consultation_request';
   arrivalTime: string;
   reason: string;
+  consultationType?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  duration?: number;
+  serviceName?: string;
   priority: ReceptionPriority;
   status: ReceptionStatus;
   assignedDoctor?: string;
@@ -267,6 +277,17 @@ export interface CreateReceptionData {
   priority: ReceptionPriority;
   notes?: string;
   doctorId?: string;
+}
+
+export interface CreateConsultationRequestData {
+  patientId: string;
+  doctorId: string;
+  consultationType: ConsultationRequestType;
+  date: string;
+  time: string;
+  duration: number;
+  priority: ReceptionPriority;
+  notes?: string;
 }
 
 export interface UpdateReceptionData extends Partial<CreateReceptionData> {

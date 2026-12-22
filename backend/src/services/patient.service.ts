@@ -181,10 +181,15 @@ function listFilter(
     and.push({ status: query.status });
   }
   if (query.search) {
-    const safe = escapeRegex(query.search.trim());
+    const search = query.search.trim();
+    const safe = escapeRegex(search);
     const pattern = new RegExp(safe, 'i');
     and.push({
       $or: [
+        ...(mongoose.isValidObjectId(query.search.trim()) ? [{ _id: query.search.trim() }] : []),
+        ...(/^[a-f\d]{1,24}$/i.test(search)
+          ? [{ $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${safe}$`, options: 'i' } } }]
+          : []),
         { firstName: pattern },
         { lastName: pattern },
         { phone: pattern },

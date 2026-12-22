@@ -6,6 +6,7 @@ import { httpClient } from './httpClient';
 import type { 
   Reception, 
   CreateReceptionData, 
+  CreateConsultationRequestData,
   UpdateReceptionData,
   PaginatedResponse,
   PaginationParams,
@@ -29,6 +30,10 @@ class ReceptionService {
 
   async registerArrival(data: CreateReceptionData): Promise<Reception> {
     return httpClient.post<Reception>(this.basePath, data);
+  }
+
+  async createConsultationRequest(data: CreateConsultationRequestData): Promise<Reception> {
+    return httpClient.post<Reception>(`${this.basePath}/consultation-requests`, data);
   }
 
   async update(id: string, data: UpdateReceptionData): Promise<Reception> {

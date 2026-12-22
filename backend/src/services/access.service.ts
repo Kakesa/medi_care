@@ -4,6 +4,7 @@ import { Appointment } from '../models/Appointment.js';
 import { Consultation } from '../models/Consultation.js';
 import { Patient } from '../models/Patient.js';
 import { Personnel } from '../models/Personnel.js';
+import { ReceptionEntry } from '../models/ReceptionEntry.js';
 import { ApiError } from '../utils/ApiError.js';
 import type { AuthContext } from '../types/express.js';
 import { recordAudit } from './audit.service.js';
@@ -67,15 +68,21 @@ export async function linkedPatientIds(actor: AuthContext, organizationId: strin
   if (!personnel) {
     return [] as mongoose.Types.ObjectId[];
   }
-  const [fromAppointments, fromConsultations] = await Promise.all([
+  const [fromAppointments, fromConsultations, fromReception] = await Promise.all([
     Appointment.find({
       organizationId,
       doctorId: personnel._id,
       status: { $ne: 'cancelled' },
     }).distinct('patientId'),
     Consultation.find({ organizationId, doctorId: personnel._id }).distinct('patientId'),
+    ReceptionEntry.find({
+      organizationId,
+      doctorId: personnel._id,
+      source: 'consultation_request',
+      status: { $ne: 'cancelled' },
+    }).distinct('patientId'),
   ]);
-  return [...fromAppointments, ...fromConsultations] as mongoose.Types.ObjectId[];
+  return [...fromAppointments, ...fromConsultations, ...fromReception] as mongoose.Types.ObjectId[];
 }
 
 export async function doctorCanSeePatient(
@@ -92,7 +99,7 @@ export async function doctorCanSeePatient(
   if (!personnel || !actor.organizationId) {
     return false;
   }
-  const [appointment, consultation] = await Promise.all([
+  const [appointment, consultation, receptionRequest] = await Promise.all([
     Appointment.exists({
       organizationId: actor.organizationId,
       patientId: patient._id,
@@ -104,8 +111,15 @@ export async function doctorCanSeePatient(
       patientId: patient._id,
       doctorId: personnel._id,
     }),
+    ReceptionEntry.exists({
+      organizationId: actor.organizationId,
+      patientId: patient._id,
+      doctorId: personnel._id,
+      source: 'consultation_request',
+      status: { $ne: 'cancelled' },
+    }),
   ]);
-  return Boolean(appointment || consultation);
+  return Boolean(appointment || consultation || receptionRequest);
 }
 
 export async function requireVisiblePatient(actor: AuthContext, organizationId: string, patientId: string, ip?: string) {

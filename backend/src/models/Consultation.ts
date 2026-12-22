@@ -9,6 +9,7 @@ const consultationSchema = new Schema(
     doctorName: { type: String, required: true },
     date: { type: Date, required: true },
     appointmentId: { type: Schema.Types.ObjectId, ref: 'Appointment' },
+    receptionEntryId: { type: Schema.Types.ObjectId, ref: 'ReceptionEntry' },
     symptoms: { type: [String], default: [] },
     allergies: [{ type: String, trim: true, maxlength: 80 }],
     plainte: { type: String, trim: true, maxlength: 4000 },
@@ -33,5 +34,9 @@ const consultationSchema = new Schema(
 
 consultationSchema.index({ organizationId: 1, doctorId: 1, date: -1 });
 consultationSchema.index({ organizationId: 1, patientId: 1, date: -1 });
+consultationSchema.index(
+  { organizationId: 1, receptionEntryId: 1 },
+  { unique: true, partialFilterExpression: { receptionEntryId: { $type: 'objectId' } } }
+);
 
 export const Consultation = mongoose.model('Consultation', consultationSchema);

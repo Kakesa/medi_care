@@ -201,7 +201,7 @@ export async function workBadges(actor: AuthContext, organizationId: string) {
   if (role === ROLES.HOSPITAL_ADMIN || role === ROLES.RECEPTIONIST) {
     put('/dashboard/reception', ReceptionEntry.countDocuments({
       ...base,
-      status: { $in: ['waiting', 'in_consultation'] },
+      status: { $in: ['to_process', 'waiting', 'in_consultation'] },
     }));
   }
 
@@ -209,7 +209,18 @@ export async function workBadges(actor: AuthContext, organizationId: string) {
   if (seesConsultations && (role !== ROLES.DOCTOR || personnel)) {
     const filter: Record<string, unknown> = { ...base, status: { $in: ['todo', 'in_progress', 'treatment_review'] } };
     if (personnel) filter.doctorId = personnel._id;
-    put('/dashboard/consultations', Consultation.countDocuments(filter));
+    const consultationCount = Consultation.countDocuments(filter);
+    if (role === ROLES.DOCTOR && personnel) {
+      const requestCount = ReceptionEntry.countDocuments({
+        ...base,
+        doctorId: personnel._id,
+        source: 'consultation_request',
+        status: { $in: ['to_process', 'waiting'] },
+      });
+      put('/dashboard/consultations', Promise.all([consultationCount, requestCount]).then(([consultations, requests]) => consultations + requests));
+    } else {
+      put('/dashboard/consultations', consultationCount);
+    }
   }
 
   if (role === ROLES.HOSPITAL_ADMIN || role === ROLES.RECEPTIONIST || role === ROLES.ACCOUNTANT) {

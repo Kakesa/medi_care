@@ -7,6 +7,7 @@ import { requireTenant } from '../middlewares/tenant.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import {
   createReceptionSchema,
+  createConsultationRequestSchema,
   listReceptionSchema,
   receptionAssignSchema,
   receptionParamsSchema,
@@ -23,6 +24,7 @@ router.use(authenticate, requireTenant);
 router.get('/waiting', requireRoles(...queueRoles), clinical.waitingReception);
 router.get('/stats/today', requireRoles(...deskRoles), clinical.receptionStats);
 router.get('/', requireRoles(...deskRoles), validate(listReceptionSchema), clinical.listReception);
+router.post('/consultation-requests', requireRoles(...deskRoles), validate(createConsultationRequestSchema), clinical.createConsultationRequest);
 router.post('/', requireRoles(...deskRoles), validate(createReceptionSchema), clinical.createReception);
 router.get('/:id', requireRoles(...deskRoles), validate(receptionParamsSchema), clinical.getReception);
 router.put('/:id', requireRoles(...deskRoles), validate(updateReceptionSchema), clinical.updateReception);

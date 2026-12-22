@@ -9,7 +9,7 @@ import { recordAudit } from './audit.service.js';
 import { recordCharge, syncOriginStatus } from './charge.service.js';
 import { releaseCompletedConsultation } from './consultationHandoff.service.js';
 import { resolveClinicalDoctor } from './personnel.service.js';
-import { claimWaitingReception, completeOpenReception } from './reception.service.js';
+import { assertReceptionCanBeClaimed, claimWaitingReception, completeOpenReception } from './reception.service.js';
 
 function cleanDate(value?: Date | '' | null) {
   if (value == null || value === '') {
@@ -26,6 +26,7 @@ function toConsultationDto(row: {
   doctorId: { toString(): string };
   doctorName: string;
   appointmentId?: { toString(): string } | null;
+  receptionEntryId?: { toString(): string } | null;
   date: Date;
   diagnosis: string;
   symptoms?: string[];
@@ -50,6 +51,7 @@ function toConsultationDto(row: {
     doctorId: row.doctorId.toString(),
     doctorName: row.doctorName,
     appointmentId: row.appointmentId ? row.appointmentId.toString() : undefined,
+    receptionEntryId: row.receptionEntryId ? row.receptionEntryId.toString() : undefined,
     date: dateOnly(row.date),
     diagnosis: row.diagnosis,
     symptoms: row.symptoms ?? [],
@@ -125,6 +127,7 @@ export async function createConsultation(
     patientId: string;
     doctorId: string;
     appointmentId?: string;
+    receptionId?: string;
     diagnosis?: string;
     symptoms?: string[];
     allergies?: string[];
@@ -147,6 +150,12 @@ export async function createConsultation(
 ) {
   const patient = await requireVisiblePatient(actor, organizationId, input.patientId, ip);
   const doctor = await resolveClinicalDoctor(actor, organizationId, input.doctorId, ip);
+  if (input.receptionId) {
+    await assertReceptionCanBeClaimed(organizationId, input.receptionId, patient.id, String(doctor._id));
+    if (await Consultation.exists({ organizationId, receptionEntryId: input.receptionId })) {
+      throw new ApiError(409, 'Une consultation médicale existe déjà pour cette demande.', 'CONSULTATION_ALREADY_CREATED');
+    }
+  }
   const row = await Consultation.create({
     organizationId,
     patientId: patient._id,
@@ -154,6 +163,7 @@ export async function createConsultation(
     doctorId: doctor._id,
     doctorName: `Dr. ${doctor.firstName} ${doctor.lastName}`,
     appointmentId: input.appointmentId,
+    receptionEntryId: input.receptionId,
     date: input.date ? utcDayBounds(input.date).start : utcDayBounds(new Date()).start,
     diagnosis: input.diagnosis?.trim() || '',
     symptoms: (input.symptoms ?? []).map((item) => item.trim()).filter(Boolean),
@@ -187,7 +197,7 @@ export async function createConsultation(
       throw error;
     }
   }
-  await claimWaitingReception(organizationId, patient.id, doctor);
+  await claimWaitingReception(organizationId, patient.id, doctor, input.receptionId);
   await recordAudit({
     actorId: actor.id,
     actorRole: actor.role,
@@ -269,7 +279,7 @@ export async function updateConsultation(
     await syncOriginStatus(actor, organizationId, 'consultation', row.id, 'performed', 'Consultation terminée', ip);
   }
   if (becomingComplete) {
-    await completeOpenReception(organizationId, row.patientId.toString());
+    await completeOpenReception(organizationId, row.patientId.toString(), row.receptionEntryId?.toString());
   }
   const handoff = becomingComplete || (row.status === 'completed' && !row.handoffAt)
     ? await releaseCompletedConsultation(actor, organizationId, row, ip)

@@ -209,7 +209,7 @@ export default function Consultations() {
     setFormRecommendations("");
   };
 
-  const openCreate = (prefill?: { patientId?: string; reason?: string; receptionId?: string }) => {
+  const openCreate = (prefill?: { patientId?: string; receptionId?: string }) => {
     const mine = user?.role === "DOCTOR" ? doctors.find((doctor) => doctor.userId === user.id) : undefined;
     setEditingId(null);
     setPendingReceptionId(prefill?.receptionId || null);
@@ -218,7 +218,6 @@ export default function Consultations() {
       ...emptyForm,
       patientId: prefill?.patientId || "",
       doctorId: mine?.id || "",
-      plainte: prefill?.reason || "",
     });
     setFormLines([blankLine()]);
     setFormRecommendations("");
@@ -228,10 +227,11 @@ export default function Consultations() {
   const startFromWaiting = (entry: Reception) => {
     openCreate({
       patientId: entry.patientId,
-      reason: entry.reason,
       receptionId: entry.id,
     });
   };
+
+  const pendingReception = waitingQueue.find((entry) => entry.id === pendingReceptionId);
 
   const loadOrdonnance = useCallback(async (consultation: Consultation, target: "form" | "detail") => {
     const apply = (lines: OrdonnanceLine[], notes: string) => {
@@ -358,6 +358,7 @@ export default function Consultations() {
           patientName: "",
           doctorId: formData.doctorId,
           doctorName: "",
+          receptionId: pendingReceptionId || undefined,
           diagnosis: "",
           symptoms: [],
           treatment: "",
@@ -372,18 +373,12 @@ export default function Consultations() {
           prescription: clinical.prescription || undefined,
           followUpDate: clinical.followUpDate || undefined,
         });
+      if (!editingId) window.dispatchEvent(new Event("consultations:refresh"));
       await prescriptionService.saveForConsultation({
         consultationId: saved.id,
         ...(formRecommendations.trim() ? { recommendations: formRecommendations.trim() } : {}),
         items: itemsPayload(formLines),
       });
-      if (!editingId && pendingReceptionId && formData.doctorId) {
-        try {
-          await receptionService.assignDoctor(pendingReceptionId, formData.doctorId);
-        } catch {
-          // La création de consultation a déjà tenté de prendre la file d'attente côté serveur.
-        }
-      }
       toast({
         title: editingId ? "Consultation modifiée" : "Consultation créée",
         description: "L’ordonnance est enregistrée avec la consultation.",
@@ -491,6 +486,18 @@ export default function Consultations() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
+              {pendingReception && (
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                  <p className="font-medium">Demande administrative reçue</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {pendingReception.consultationType || pendingReception.reason}
+                    {pendingReception.serviceName ? ` · ${pendingReception.serviceName}` : ""}
+                    {pendingReception.scheduledDate ? ` · ${pendingReception.scheduledDate}` : ""}
+                    {pendingReception.scheduledTime ? ` à ${pendingReception.scheduledTime}` : ""}
+                  </p>
+                  {pendingReception.notes && <p className="mt-1 text-muted-foreground">{pendingReception.notes}</p>}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Patient *</Label>

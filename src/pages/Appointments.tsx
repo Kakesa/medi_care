@@ -5,18 +5,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { PatientSelect } from "@/components/patients/PatientSelect";
+import { StaffSchedulingFields } from "@/components/forms/StaffSchedulingFields";
 import { appointmentService } from "@/services/appointmentService";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
 import type { Appointment, AppointmentType, Patient, Personnel } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 
-const timeSlots = ["08:00", "09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
 const weekDays = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const typeLabels: Record<AppointmentType, string> = {
   consultation: "Consultation",
@@ -140,6 +136,32 @@ export default function Appointments() {
     } finally {
       savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  const updateFormField = (field: string, value: string) => {
+    switch (field) {
+      case "patientId":
+        setForm((current) => ({ ...current, patientId: value }));
+        break;
+      case "doctorId":
+        setForm((current) => ({ ...current, doctorId: value }));
+        break;
+      case "date":
+        setForm((current) => ({ ...current, date: value }));
+        break;
+      case "time":
+        setForm((current) => ({ ...current, time: value }));
+        break;
+      case "duration":
+        setForm((current) => ({ ...current, duration: value }));
+        break;
+      case "type":
+        setForm((current) => ({ ...current, type: value as AppointmentType }));
+        break;
+      case "notes":
+        setForm((current) => ({ ...current, notes: value }));
+        break;
     }
   };
 
@@ -294,58 +316,14 @@ export default function Appointments() {
             </div>
           </DialogHeader>
           <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            <div className="space-y-2">
-              <Label>Patient</Label>
-              <PatientSelect patients={patients} value={form.patientId} onValueChange={(value) => setForm({ ...form, patientId: value })} disabled={saving} />
-            </div>
-            <div className="space-y-2">
-              <Label>Médecin</Label>
-              <Select value={form.doctorId} onValueChange={(value) => setForm({ ...form, doctorId: value })} disabled={saving}>
-                <SelectTrigger><SelectValue placeholder="Sélectionner un médecin" /></SelectTrigger>
-                <SelectContent>
-                  {doctors.map((doctor) => (
-                    <SelectItem key={doctor.id} value={doctor.id}>Dr. {doctor.firstName} {doctor.lastName}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Date</Label>
-                <Input type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Heure</Label>
-                <Select value={form.time} onValueChange={(value) => setForm({ ...form, time: value })} disabled={saving}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {timeSlots.map((slot) => <SelectItem key={slot} value={slot}>{slot}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Durée (min)</Label>
-                <Input type="number" min={5} value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Type</Label>
-                <Select value={form.type} onValueChange={(value) => setForm({ ...form, type: value as AppointmentType })} disabled={saving}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="consultation">Consultation</SelectItem>
-                    <SelectItem value="followup">Suivi</SelectItem>
-                    <SelectItem value="exam">Examen</SelectItem>
-                    <SelectItem value="emergency">Urgence</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label>Notes</Label>
-              <Textarea value={form.notes} placeholder="Motif, précision pour le médecin..." onChange={(event) => setForm({ ...form, notes: event.target.value })} />
-            </div>
+            <StaffSchedulingFields
+              mode="appointment"
+              value={form}
+              patients={patients}
+              doctors={doctors}
+              onChange={updateFormField}
+              disabled={saving}
+            />
           </fieldset>
           <div className="shrink-0 border-t bg-background px-5 py-4">
           <Button

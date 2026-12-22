@@ -36,7 +36,7 @@ export default function ReceptionDashboard() {
     void load();
   }, []);
 
-  const waitingPatients = queue.filter(r => r.status === 'waiting');
+  const waitingPatients = queue.filter(r => r.status === 'waiting' || r.status === 'to_process');
   const inConsultation = queue.filter(r => r.status === 'in_consultation');
   const completedToday = queue.filter(r => r.status === 'completed');
   const todayAppointments = appointments.filter(a => a.status === 'confirmed' || a.status === 'pending');
@@ -89,6 +89,7 @@ export default function ReceptionDashboard() {
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { variant: "default" | "secondary" | "destructive" | "outline"; label: string }> = {
+      to_process: { variant: "secondary", label: "À traiter" },
       waiting: { variant: "secondary", label: "En attente" },
       in_consultation: { variant: "default", label: "En consultation" },
       completed: { variant: "outline", label: "Terminé" },
@@ -245,7 +246,9 @@ export default function ReceptionDashboard() {
                   <div>
                     <p className="font-medium">{entry.patientName}</p>
                     <p className="text-sm text-muted-foreground">
-                      {entry.arrivalTime} • {entry.reason}
+                      {entry.source === "consultation_request"
+                        ? `${entry.scheduledDate || "Date non définie"} · ${entry.scheduledTime || ""} · ${entry.consultationType || entry.reason}`
+                        : `${entry.arrivalTime} • ${entry.reason}`}
                     </p>
                   </div>
                 </div>

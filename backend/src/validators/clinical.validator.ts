@@ -132,12 +132,13 @@ const consultationWrite = {
   notes: optionalText,
   followUpDate: z.union([z.coerce.date(), z.literal('')]).optional(),
   date: z.coerce.date().optional(),
-  status: z.enum(['in_progress', 'completed']).optional(),
+  status: z.enum(['todo', 'in_progress', 'treatment_review', 'completed']).optional(),
 };
 
 export const listConsultationsSchema = envelope(empty, paginationSchema);
 export const createConsultationSchema = envelope(z.object({
   ...consultationWrite,
+  status: z.enum(['todo', 'in_progress', 'treatment_review']).optional(),
   billableServiceId: objectIdSchema.optional(),
 }));
 export const updateConsultationSchema = envelope(

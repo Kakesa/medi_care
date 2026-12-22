@@ -64,7 +64,7 @@ import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
 import { prescriptionService } from "@/services/prescriptionService";
 import { receptionService } from "@/services/receptionService";
-import type { Consultation, Patient, Personnel, Reception } from "@/types";
+import type { Consultation, ConsultationStatus, Patient, Personnel, Reception } from "@/types";
 import { apiMessage } from "@/lib/apiError";
 import { blankLine, composeMedication, lineFromItem, linesFromText, prescriptionText, rhythmOf, type OrdonnanceLine, type OrdonnanceSheet } from "@/utils/ordonnance";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -74,7 +74,6 @@ import {
 import {
   consultationWorkflowStages,
   getConsultationWorkflowStage,
-  type ConsultationWorkflowStage,
 } from "@/lib/consultationWorkflow";
 
 const priorityConfig = {
@@ -140,7 +139,6 @@ export default function Consultations() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingReceptionId, setPendingReceptionId] = useState<string | null>(null);
   const [selectedConsultation, setSelectedConsultation] = useState<Consultation | null>(null);
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
   const [detailLines, setDetailLines] = useState<OrdonnanceLine[]>([blankLine()]);
   const [detailNotes, setDetailNotes] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Consultation | null>(null);
@@ -420,14 +418,29 @@ export default function Consultations() {
         title: "Consultation terminée",
         description: `${invoiceText}${pharmacyText}${unpricedText}`,
       });
-      setStatusOverrides((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
+      setConsultations((current) => current.map((item) => item.id === id ? result : item));
+      setSelectedConsultation((current) => current?.id === id ? result : current);
+      window.dispatchEvent(new Event("notifications:refresh"));
       await loadConsultations();
     } catch (error) {
       toast({ variant: "destructive", title: "Erreur", description: apiMessage(error) });
+    }
+  };
+
+  const handleStatusChange = async (id: string, stage: ConsultationStatus) => {
+    if (stage === "completed") {
+      await handleComplete(id);
+      return;
+    }
+    try {
+      const updated = await consultationService.update(id, { status: stage });
+      setConsultations((current) => current.map((item) => item.id === id ? updated : item));
+      setSelectedConsultation((current) => current?.id === id ? updated : current);
+      window.dispatchEvent(new Event("notifications:refresh"));
+      const label = consultationWorkflowStages.find((item) => item.value === stage)?.label;
+      toast({ title: "Statut mis à jour", description: `La consultation est maintenant « ${label} ».` });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Mise à jour impossible", description: apiMessage(error) });
     }
   };
 
@@ -443,10 +456,6 @@ export default function Consultations() {
     (c.conclusion ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
     (c.recommandationExamens ?? "").toLowerCase().includes(searchQuery.toLowerCase())
   );
-  const changeLocalStatus = (id: string, stage: ConsultationWorkflowStage) => {
-    setStatusOverrides((current) => ({ ...current, [id]: stage }));
-  };
-
   return (
     <div>
       <div className="sticky top-16 z-20 -mx-4 mb-4 space-y-2 border-b border-border bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:mb-6 md:space-y-4 md:px-6 md:py-3">
@@ -715,15 +724,12 @@ export default function Consultations() {
       </div>
 
       {/* Consultations list */}
-      <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        Les déplacements via le menu « … » sont temporaires et ne modifient pas le statut enregistré.
-      </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filteredConsultations.length === 0 && (
           <p className="col-span-full py-8 text-center text-muted-foreground">Aucune consultation enregistrée.</p>
         )}
         {filteredConsultations.map((consultation) => {
-          const workflowStage = statusOverrides[consultation.id] ?? getConsultationWorkflowStage(consultation.status);
+          const workflowStage = getConsultationWorkflowStage(consultation.status);
           const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage) ?? consultationWorkflowStages[1];
           const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
           return (
@@ -756,7 +762,7 @@ export default function Consultations() {
                       <ConsultationMoveSubmenu
                         currentStage={workflowStage}
                         itemLabel="la consultation"
-                        onMove={(stage) => changeLocalStatus(consultation.id, stage)}
+                        onMove={(stage) => handleStatusChange(consultation.id, stage)}
                       />
                     )}
                     {canWrite && (
@@ -764,7 +770,7 @@ export default function Consultations() {
                         Modifier
                       </DropdownMenuItem>
                     )}
-                    {canWrite && consultation.status === "in_progress" && (
+                    {canWrite && consultation.status !== "completed" && (
                       <DropdownMenuItem onClick={() => handleComplete(consultation.id)}>
                         Finaliser avec clôture métier
                       </DropdownMenuItem>
@@ -805,7 +811,7 @@ export default function Consultations() {
             <DialogDescription>Dossier de la consultation.</DialogDescription>
           </DialogHeader>
           {selectedConsultation && (() => {
-            const workflowStage = statusOverrides[selectedConsultation.id] ?? getConsultationWorkflowStage(selectedConsultation.status);
+            const workflowStage = getConsultationWorkflowStage(selectedConsultation.status);
             const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage) ?? consultationWorkflowStages[1];
             const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
             const patient = patients.find((item) => item.id === selectedConsultation.patientId);

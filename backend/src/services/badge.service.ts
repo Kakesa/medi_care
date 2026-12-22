@@ -207,7 +207,7 @@ export async function workBadges(actor: AuthContext, organizationId: string) {
 
   const seesConsultations = role === ROLES.HOSPITAL_ADMIN || role === ROLES.NURSE || role === ROLES.DOCTOR;
   if (seesConsultations && (role !== ROLES.DOCTOR || personnel)) {
-    const filter: Record<string, unknown> = { ...base, status: 'in_progress' };
+    const filter: Record<string, unknown> = { ...base, status: { $in: ['todo', 'in_progress', 'treatment_review'] } };
     if (personnel) filter.doctorId = personnel._id;
     put('/dashboard/consultations', Consultation.countDocuments(filter));
   }

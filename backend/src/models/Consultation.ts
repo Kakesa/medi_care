@@ -23,7 +23,7 @@ const consultationSchema = new Schema(
     prescription: { type: String, trim: true },
     notes: { type: String, trim: true },
     followUpDate: { type: Date },
-    status: { type: String, enum: ['in_progress', 'completed'], default: 'in_progress' },
+    status: { type: String, enum: ['todo', 'in_progress', 'treatment_review', 'completed'], default: 'in_progress' },
     handoffAt: { type: Date },
     pharmacyReleasedAt: { type: Date },
     examInvoiceIds: [{ type: Schema.Types.ObjectId, ref: 'Invoice' }],

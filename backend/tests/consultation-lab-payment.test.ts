@@ -12,6 +12,82 @@ beforeAll(() => {
 });
 
 describe('Circuit consultation → paiement → laboratoire', () => {
+  it('persiste les statuts de consultation et empêche la réouverture après clôture', async () => {
+    const org = await createOrganization();
+    const admin = await createUser({ role: 'HOSPITAL_ADMIN', organizationId: org.id });
+    const doctor = await createUser({ role: 'DOCTOR', organizationId: org.id });
+
+    const patient = await request(app).post('/api/patients').set(bearer(admin.token)).send({
+      firstName: 'Nora',
+      lastName: 'Diallo',
+      dateOfBirth: '1988-02-02',
+      gender: 'F',
+    });
+    expect(patient.status).toBe(201);
+
+    const doctorCard = await request(app).post('/api/personnel').set(bearer(admin.token)).send({
+      firstName: doctor.user.firstName,
+      lastName: doctor.user.lastName,
+      email: doctor.user.email,
+      role: 'doctor',
+      department: 'Médecine',
+    });
+    expect(doctorCard.status).toBe(201);
+
+    const bypassCompletion = await request(app).post('/api/consultations').set(bearer(admin.token)).send({
+      patientId: patient.body.id,
+      doctorId: doctorCard.body.id,
+      diagnosis: '',
+      symptoms: [],
+      treatment: '',
+      status: 'completed',
+    });
+    expect(bypassCompletion.status).toBe(400);
+
+    const created = await request(app).post('/api/consultations').set(bearer(admin.token)).send({
+      patientId: patient.body.id,
+      doctorId: doctorCard.body.id,
+      diagnosis: '',
+      symptoms: [],
+      treatment: '',
+      status: 'in_progress',
+    });
+    expect(created.status).toBe(201);
+
+    for (const status of ['todo', 'treatment_review', 'in_progress'] as const) {
+      const updated = await request(app)
+        .put(`/api/consultations/${created.body.id}`)
+        .set(bearer(admin.token))
+        .send({ status });
+      expect(updated.status).toBe(200);
+      expect(updated.body.status).toBe(status);
+    }
+
+    const persisted = await request(app)
+      .get(`/api/consultations/${created.body.id}`)
+      .set(bearer(admin.token));
+    expect(persisted.status).toBe(200);
+    expect(persisted.body.status).toBe('in_progress');
+
+    const completed = await request(app)
+      .patch(`/api/consultations/${created.body.id}/complete`)
+      .set(bearer(admin.token));
+    expect(completed.status).toBe(200);
+    expect(completed.body.status).toBe('completed');
+
+    const reopened = await request(app)
+      .put(`/api/consultations/${created.body.id}`)
+      .set(bearer(admin.token))
+      .send({ status: 'treatment_review' });
+    expect(reopened.status).toBe(409);
+
+    const invalid = await request(app)
+      .put(`/api/consultations/${created.body.id}`)
+      .set(bearer(admin.token))
+      .send({ status: 'blocked' });
+    expect(invalid.status).toBe(400);
+  });
+
   it('ne transmet un examen au labo qu’après paiement, une seule fois', async () => {
     const org = await createOrganization();
     const admin = await createUser({ role: 'HOSPITAL_ADMIN', organizationId: org.id });

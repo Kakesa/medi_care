@@ -140,7 +140,7 @@ export async function createConsultation(
     notes?: string;
     followUpDate?: Date | '';
     date?: Date;
-    status?: 'in_progress' | 'completed';
+    status?: 'todo' | 'in_progress' | 'treatment_review';
     billableServiceId?: string;
   },
   ip?: string
@@ -223,7 +223,7 @@ export async function updateConsultation(
     prescription: string;
     notes: string;
     followUpDate: Date | '';
-    status: 'in_progress' | 'completed';
+    status: 'todo' | 'in_progress' | 'treatment_review' | 'completed';
   }>,
   ip?: string
 ) {
@@ -234,6 +234,9 @@ export async function updateConsultation(
     if (!mine || mine.id !== row.doctorId.toString()) {
       throw new ApiError(403, 'Dossier non autorisé', 'RECORD_FORBIDDEN');
     }
+  }
+  if (row.status === 'completed' && input.status && input.status !== 'completed') {
+    throw new ApiError(409, 'Une consultation terminée ne peut pas être rouverte', 'CONSULTATION_ALREADY_COMPLETED');
   }
   if (input.patientId) {
     const patient = await requireVisiblePatient(actor, organizationId, input.patientId, ip);

@@ -17,7 +17,7 @@ export function ConsultationMoveSubmenu({
   itemLabel = "la consultation",
 }: {
   currentStage: ConsultationWorkflowStage;
-  onMove: (stage: ConsultationWorkflowStage) => void;
+  onMove: (stage: ConsultationWorkflowStage) => void | Promise<void>;
   itemLabel?: string;
 }) {
   return (
@@ -28,7 +28,7 @@ export function ConsultationMoveSubmenu({
           <DropdownMenuItem
             key={stage.value}
             onClick={() => onMove(stage.value)}
-            disabled={currentStage === stage.value}
+            disabled={currentStage === "completed" || currentStage === stage.value}
           >
             {stage.label}
           </DropdownMenuItem>
@@ -46,7 +46,7 @@ export function ConsultationMoveMenu({
 }: {
   patientName: string;
   currentStage: ConsultationWorkflowStage;
-  onMove: (stage: ConsultationWorkflowStage) => void;
+  onMove: (stage: ConsultationWorkflowStage) => void | Promise<void>;
   itemLabel?: string;
 }) {
   return (

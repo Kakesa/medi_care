@@ -1,6 +1,6 @@
 import type { ConsultationStatus } from "@/types";
 
-export type ConsultationWorkflowStage = "todo" | "in_progress" | "treatment_review" | "completed";
+export type ConsultationWorkflowStage = ConsultationStatus;
 
 export const consultationWorkflowStages: {
   value: ConsultationWorkflowStage;
@@ -14,5 +14,5 @@ export const consultationWorkflowStages: {
 ];
 
 export function getConsultationWorkflowStage(status: ConsultationStatus): ConsultationWorkflowStage {
-  return status === "completed" ? "completed" : "in_progress";
+  return status;
 }

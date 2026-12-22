@@ -355,15 +355,15 @@ function DoctorWorkspace({
   onRespond: (id: string, decision: "accept" | "decline") => void;
 }) {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [view, setView] = useState<WorkspaceView>("summary");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupBy, setGroupBy] = useState("none");
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
   const linkedAppointmentIds = new Set(consultations.map((item) => item.appointmentId).filter(Boolean));
   const items: DoctorWorkItem[] = [
     ...consultations.map((item) => {
-      const status = statusOverrides[item.id] ?? getConsultationWorkflowStage(item.status);
+      const status = getConsultationWorkflowStage(item.status);
       return {
         key: `consultation-${item.id}`,
         id: item.id,
@@ -385,7 +385,7 @@ function DoctorWorkspace({
           : item.status === "completed"
             ? "completed"
             : "todo";
-        const status = statusOverrides[item.id] ?? defaultStatus;
+        const status = defaultStatus;
         return {
           key: `appointment-${item.id}`,
           id: item.id,
@@ -409,17 +409,32 @@ function DoctorWorkspace({
       }),
   ];
   const consultationItems = items.filter((item) => item.kind === "consultation");
-  const changeStatus = (id: string, status: ConsultationWorkflowStage) => {
-    setStatusOverrides((current) => ({ ...current, [id]: status }));
+  const changeStatus = async (id: string, status: ConsultationWorkflowStage) => {
+    try {
+      const updated = status === "completed"
+        ? await consultationService.complete(id)
+        : await consultationService.update(id, { status });
+      setConsultations((current) => current.map((item) => item.id === id ? updated : item));
+      window.dispatchEvent(new Event("notifications:refresh"));
+      toast({
+        title: status === "completed" ? "Consultation terminée" : "Statut mis à jour",
+        description: status === "completed"
+          ? "La clôture de la consultation a été enregistrée."
+          : "Le nouveau statut de la consultation a été enregistré.",
+      });
+    } catch (error) {
+      toast({ variant: "destructive", title: "Mise à jour impossible", description: apiMessage(error) });
+    }
   };
   const renderMoveMenu = (item: DoctorWorkItem) => {
+    if (!item.consultation) return null;
     const currentStage = consultationWorkflowStages.find((stage) => stage.value === item.status);
     if (!currentStage) return null;
     return (
       <ConsultationMoveMenu
         patientName={item.patientName}
         currentStage={currentStage.value}
-        itemLabel={item.kind === "consultation" ? "la consultation" : "le rendez-vous"}
+        itemLabel="la consultation"
         onMove={(status) => changeStatus(item.id, status)}
       />
     );
@@ -516,7 +531,7 @@ function DoctorWorkspace({
     >
       {view !== "summary" && (
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          Les déplacements via le menu « … » sont temporaires et ne modifient pas le statut enregistré.
+          Les changements de statut sont enregistrés sur la consultation.
         </p>
       )}
       {view === "summary" && (
@@ -525,7 +540,7 @@ function DoctorWorkspace({
             {[
               { label: "Consultations du jour", value: todayConsultations.length, icon: Calendar, tone: "text-primary bg-primary/10" },
               { label: "Consultations en cours", value: consultationItems.filter((item) => item.status === "in_progress").length, icon: Activity, tone: "text-warning bg-warning/10" },
-              { label: "Demandes en attente", value: patientRequests.length, icon: Clock, tone: "text-info bg-info/10" },
+              { label: "Consultations à traiter", value: consultationItems.filter((item) => item.status === "todo").length, icon: Clock, tone: "text-info bg-info/10" },
               { label: "Consultations terminées", value: consultationItems.filter((item) => item.status === "completed").length, icon: Check, tone: "text-success bg-success/10" },
             ].map(({ label, value, icon: Icon, tone }) => (
               <Card key={label} className="p-4 sm:p-5">

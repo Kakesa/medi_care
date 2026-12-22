@@ -70,15 +70,12 @@ import { blankLine, composeMedication, lineFromItem, linesFromText, prescription
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ConsultationMoveSubmenu,
+} from "@/components/workspace/ConsultationMoveMenu";
+import {
   consultationWorkflowStages,
   getConsultationWorkflowStage,
   type ConsultationWorkflowStage,
-} from "@/components/workspace/ConsultationMoveMenu";
-
-const statusConfig = {
-  in_progress: { label: "En cours", color: "bg-warning/10 text-warning border-warning/20", icon: Clock },
-  completed: { label: "Terminée", color: "bg-success/10 text-success border-success/20", icon: CheckCircle }
-};
+} from "@/lib/consultationWorkflow";
 
 const priorityConfig = {
   low: { label: "Faible", color: "bg-info/10 text-info border-info/20" },
@@ -718,13 +715,16 @@ export default function Consultations() {
       </div>
 
       {/* Consultations list */}
+      <p className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        Les déplacements via le menu « … » sont temporaires et ne modifient pas le statut enregistré.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filteredConsultations.length === 0 && (
           <p className="col-span-full py-8 text-center text-muted-foreground">Aucune consultation enregistrée.</p>
         )}
         {filteredConsultations.map((consultation) => {
           const workflowStage = statusOverrides[consultation.id] ?? getConsultationWorkflowStage(consultation.status);
-          const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage)!;
+          const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage) ?? consultationWorkflowStages[1];
           const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
           return (
             <Card
@@ -755,6 +755,7 @@ export default function Consultations() {
                     {canWrite && (
                       <ConsultationMoveSubmenu
                         currentStage={workflowStage}
+                        itemLabel="la consultation"
                         onMove={(stage) => changeLocalStatus(consultation.id, stage)}
                       />
                     )}
@@ -805,7 +806,7 @@ export default function Consultations() {
           </DialogHeader>
           {selectedConsultation && (() => {
             const workflowStage = statusOverrides[selectedConsultation.id] ?? getConsultationWorkflowStage(selectedConsultation.status);
-            const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage)!;
+            const workflowStatus = consultationWorkflowStages.find((stage) => stage.value === workflowStage) ?? consultationWorkflowStages[1];
             const StatusIcon = workflowStage === "completed" ? CheckCircle : Clock;
             const patient = patients.find((item) => item.id === selectedConsultation.patientId);
             const initials = selectedConsultation.patientName

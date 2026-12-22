@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
 import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
-import { ConsultationMoveMenu, consultationWorkflowStages, getConsultationWorkflowStage, type ConsultationWorkflowStage } from "@/components/workspace/ConsultationMoveMenu";
+import { ConsultationMoveMenu } from "@/components/workspace/ConsultationMoveMenu";
 import { useAuth } from "@/contexts/AuthContext";
 import { appointmentService } from "@/services/appointmentService";
 import { consultationService } from "@/services/consultationService";
@@ -15,6 +15,7 @@ import type { Appointment, Consultation, Patient } from "@/types";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
+import { consultationWorkflowStages, getConsultationWorkflowStage, type ConsultationWorkflowStage } from "@/lib/consultationWorkflow";
 import { NurseShiftBoard } from "@/components/nursing/NurseShiftBoard";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -324,7 +325,7 @@ type DoctorWorkItem = {
   reason: string;
   date: string;
   time?: string;
-  status: DoctorWorkflowStatus | "cancelled";
+  status: ConsultationWorkflowStage | "cancelled";
   statusLabel: string;
   priority?: string;
   consultation?: Consultation;
@@ -358,11 +359,11 @@ function DoctorWorkspace({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupBy, setGroupBy] = useState("none");
-  const [consultationStatusOverrides, setConsultationStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, ConsultationWorkflowStage>>({});
   const linkedAppointmentIds = new Set(consultations.map((item) => item.appointmentId).filter(Boolean));
   const items: DoctorWorkItem[] = [
     ...consultations.map((item) => {
-      const status = consultationStatusOverrides[item.id] ?? getConsultationWorkflowStage(item.status);
+      const status = statusOverrides[item.id] ?? getConsultationWorkflowStage(item.status);
       return {
         key: `consultation-${item.id}`,
         id: item.id,
@@ -378,48 +379,51 @@ function DoctorWorkspace({
     }),
     ...appointments
       .filter((item) => !linkedAppointmentIds.has(item.id))
-      .map((item) => ({
-        key: `appointment-${item.id}`,
-        id: item.id,
-        kind: "appointment" as const,
-        patientName: item.patientName,
-        doctorName: item.doctorName,
-        reason: item.type === "emergency"
-          ? "Urgence"
-          : item.type === "followup"
-            ? "Suivi"
-            : item.type === "exam"
-              ? "Examen"
-              : "Consultation",
-        date: item.date,
-        time: item.time,
-        status: item.status === "pending"
-          ? "todo"
-          : item.status === "confirmed"
-            ? "todo"
-            : item.status,
-        statusLabel: item.status === "pending"
-          ? "À traiter"
-          : item.status === "confirmed"
-            ? "À traiter"
-            : item.status === "completed"
-              ? "Terminé"
-              : "Annulée",
-        priority: item.type === "emergency" ? "Urgence" : undefined,
-        appointment: item,
-      })),
+      .map((item) => {
+        const defaultStatus: ConsultationWorkflowStage | "cancelled" = item.status === "cancelled"
+          ? "cancelled"
+          : item.status === "completed"
+            ? "completed"
+            : "todo";
+        const status = statusOverrides[item.id] ?? defaultStatus;
+        return {
+          key: `appointment-${item.id}`,
+          id: item.id,
+          kind: "appointment" as const,
+          patientName: item.patientName,
+          doctorName: item.doctorName,
+          reason: item.type === "emergency"
+            ? "Urgence"
+            : item.type === "followup"
+              ? "Suivi"
+              : item.type === "exam"
+                ? "Examen"
+                : "Consultation",
+          date: item.date,
+          time: item.time,
+          status,
+          statusLabel: consultationWorkflowStages.find((stage) => stage.value === status)?.label ?? "Annulée",
+          priority: item.type === "emergency" ? "Urgence" : undefined,
+          appointment: item,
+        };
+      }),
   ];
   const consultationItems = items.filter((item) => item.kind === "consultation");
-  const changeConsultationStatus = (id: string, status: ConsultationWorkflowStage) => {
-    setConsultationStatusOverrides((current) => ({ ...current, [id]: status }));
+  const changeStatus = (id: string, status: ConsultationWorkflowStage) => {
+    setStatusOverrides((current) => ({ ...current, [id]: status }));
   };
-  const renderMoveMenu = (item: DoctorWorkItem) => item.consultation ? (
-    <ConsultationMoveMenu
-      patientName={item.patientName}
-      currentStage={item.status === "cancelled" ? "completed" : item.status}
-      onMove={(status) => changeConsultationStatus(item.id, status)}
-    />
-  ) : null;
+  const renderMoveMenu = (item: DoctorWorkItem) => {
+    const currentStage = consultationWorkflowStages.find((stage) => stage.value === item.status);
+    if (!currentStage) return null;
+    return (
+      <ConsultationMoveMenu
+        patientName={item.patientName}
+        currentStage={currentStage.value}
+        itemLabel={item.kind === "consultation" ? "la consultation" : "le rendez-vous"}
+        onMove={(status) => changeStatus(item.id, status)}
+      />
+    );
+  };
   const statusClassName = (status: DoctorWorkItem["status"]) => (
     consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.className
       ?? "border-destructive/30 bg-destructive/10 text-destructive"

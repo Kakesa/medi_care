@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, List, Search, SlidersHorizontal, Columns3, Layers2, Users, Stethoscope } from "lucide-react";
+import { ChevronDown, Columns3, LayoutDashboard, Layers2, List, Search, SlidersHorizontal, Stethoscope, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -28,14 +29,6 @@ interface WorkspaceShellProps {
   action?: ReactNode;
   children: ReactNode;
 }
-
-const views: { id: WorkspaceView; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "summary", label: "Résumé", icon: LayoutDashboard },
-  { id: "list", label: "Liste", icon: List },
-  { id: "board", label: "Tableau", icon: Columns3 },
-  { id: "patients", label: "Patient", icon: Users },
-  { id: "consultations", label: "Consultation", icon: Stethoscope },
-];
 
 export function WorkspaceShell({
   title,
@@ -67,23 +60,77 @@ export function WorkspaceShell({
         </div>
 
         <nav aria-label={`Vues de ${title}`} className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
-          {views.map(({ id, label, icon: Icon }) => (
             <Button
-              key={id}
               type="button"
               variant="ghost"
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => onViewChange(id)}
+              aria-current={view === "summary" ? "page" : undefined}
+              onClick={() => onViewChange("summary")}
               className={`shrink-0 rounded-b-none border-b-2 px-3 ${
-                view === id
+                view === "summary"
                   ? "border-primary text-primary hover:bg-primary/5 hover:text-primary"
                   : "border-transparent text-muted-foreground"
               }`}
             >
-              <Icon className="mr-2 h-4 w-4" />
-              {label}
+              <LayoutDashboard className="mr-2 h-4 w-4" />
+              Résumé
             </Button>
-          ))}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-current={view === "consultations" || view === "list" || view === "board" ? "page" : undefined}
+                  className={`shrink-0 rounded-b-none border-b-2 px-3 ${
+                    view === "consultations" || view === "list" || view === "board"
+                      ? "border-primary text-primary hover:bg-primary/5 hover:text-primary"
+                      : "border-transparent text-muted-foreground"
+                  }`}
+                >
+                  <Stethoscope className="mr-2 h-4 w-4" />
+                  Consultations
+                  <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                  aria-current={view === "consultations" ? "page" : undefined}
+                  onSelect={() => onViewChange("consultations")}
+                >
+                  <LayoutDashboard className="mr-2 h-4 w-4" />
+                  Résumé des consultations
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  aria-current={view === "list" ? "page" : undefined}
+                  onSelect={() => onViewChange("list")}
+                >
+                  <List className="mr-2 h-4 w-4" />
+                  Liste
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  aria-current={view === "board" ? "page" : undefined}
+                  onSelect={() => onViewChange("board")}
+                >
+                  <Columns3 className="mr-2 h-4 w-4" />
+                  Tableau
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Button
+              type="button"
+              variant="ghost"
+              aria-current={view === "patients" ? "page" : undefined}
+              onClick={() => onViewChange("patients")}
+              className={`shrink-0 rounded-b-none border-b-2 px-3 ${
+                view === "patients"
+                  ? "border-primary text-primary hover:bg-primary/5 hover:text-primary"
+                  : "border-transparent text-muted-foreground"
+              }`}
+            >
+              <Users className="mr-2 h-4 w-4" />
+              Patients
+            </Button>
         </nav>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

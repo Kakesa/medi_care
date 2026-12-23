@@ -392,9 +392,8 @@ export default function ReceptionPage() {
     { value: "type", label: "Par type de consultation" },
   ];
   const queueColumns = [
-    { id: "to_process", title: "À traiter", items: filteredList.filter((entry) => entry.status === "to_process") },
+    { id: "to_process", title: "À traiter", items: filteredList.filter((entry) => entry.status === "to_process" || entry.status === "waiting") },
     { id: "in_consultation", title: "En cours", items: filteredList.filter((entry) => entry.status === "in_consultation") },
-    { id: "waiting", title: "En attente", items: filteredList.filter((entry) => entry.status === "waiting") },
     { id: "completed", title: "Terminé", items: filteredList.filter((entry) => entry.status === "completed") },
   ];
   const formatDate = (date: string) => {

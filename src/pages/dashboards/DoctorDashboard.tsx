@@ -526,13 +526,11 @@ function DoctorWorkspace({
   const columns = [
     { id: "todo", title: "À traiter" },
     { id: "in_progress", title: "En cours" },
-    { id: "treatment_review", title: "En revue de traitement" },
     { id: "completed", title: "Terminé" },
   ];
   const chartData = [
     { name: "À traiter", value: items.filter((item) => item.status === "todo").length, color: "hsl(var(--primary))" },
     { name: "En cours", value: items.filter((item) => item.status === "in_progress").length, color: "hsl(var(--warning))" },
-    { name: "En revue de traitement", value: items.filter((item) => item.status === "treatment_review").length, color: "hsl(var(--info))" },
     { name: "Terminées", value: items.filter((item) => item.status === "completed").length, color: "hsl(var(--success))" },
   ];
   const todayConsultations = consultations.filter((item) => item.date === todayIso());
@@ -705,7 +703,11 @@ function DoctorWorkspace({
         <WorkspaceKanban<DoctorWorkItem>
           columns={columns.map((column) => ({
             ...column,
-              items: filteredItems.filter((item) => (item.consultation || item.reception) && item.status === column.id),
+              items: filteredItems.filter((item) => {
+                if (!item.consultation && !item.reception) return false;
+                const boardStatus = item.status === "treatment_review" ? "in_progress" : item.status;
+                return boardStatus === column.id;
+              }),
           }))}
           getKey={(item) => item.key}
           renderCard={(item) => (

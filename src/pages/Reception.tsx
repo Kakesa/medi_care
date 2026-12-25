@@ -476,7 +476,7 @@ export default function ReceptionPage() {
       >
       <Dialog open={isConsultationRequestOpen} onOpenChange={setIsConsultationRequestOpen}>
         <DialogContent
-          className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:p-0"
+          className="flex h-[min(90dvh,48rem)] max-h-[90dvh] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:p-0"
           onEscapeKeyDown={(event) => { if (isSavingConsultationRequest) event.preventDefault(); }}
           onPointerDownOutside={(event) => { if (isSavingConsultationRequest) event.preventDefault(); }}
         >
@@ -491,7 +491,7 @@ export default function ReceptionPage() {
               </div>
             </div>
           </DialogHeader>
-          <fieldset disabled={isSavingConsultationRequest} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <fieldset disabled={isSavingConsultationRequest} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
             <StaffSchedulingFields
               mode="consultation-request"
               value={consultationRequest}

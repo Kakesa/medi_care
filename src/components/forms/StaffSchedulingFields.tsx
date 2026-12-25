@@ -193,18 +193,20 @@ export function StaffSchedulingFields({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>Durée (min) *</Label>
-          <Input
-            type="number"
-            min={5}
-            max={480}
-            value={value.duration}
-            onChange={(event) => onChange("duration", event.target.value)}
-            disabled={disabled}
-          />
-        </div>
+      <div className={mode === "appointment" ? "grid grid-cols-2 gap-4" : "space-y-2"}>
+        {mode === "appointment" && (
+          <div className="space-y-2">
+            <Label>Durée (min) *</Label>
+            <Input
+              type="number"
+              min={5}
+              max={480}
+              value={value.duration}
+              onChange={(event) => onChange("duration", event.target.value)}
+              disabled={disabled}
+            />
+          </div>
+        )}
         <div className="space-y-2">
           <Label>{mode === "consultation-request" ? "Type de consultation *" : "Type"}</Label>
           {mode === "appointment" ? (

@@ -101,18 +101,18 @@ export function WorkspaceShell({
                   Résumé des consultations
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  aria-current={view === "list" ? "page" : undefined}
-                  onSelect={() => onViewChange("list")}
-                >
-                  <List className="mr-2 h-4 w-4" />
-                  Liste
-                </DropdownMenuItem>
-                <DropdownMenuItem
                   aria-current={view === "board" ? "page" : undefined}
                   onSelect={() => onViewChange("board")}
                 >
                   <Columns3 className="mr-2 h-4 w-4" />
                   Tableau
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  aria-current={view === "list" ? "page" : undefined}
+                  onSelect={() => onViewChange("list")}
+                >
+                  <List className="mr-2 h-4 w-4" />
+                  Liste
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

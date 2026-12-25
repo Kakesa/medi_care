@@ -110,13 +110,20 @@ export default function ReceptionPage() {
   
   const [formData, setFormData] = useState({
     patientId: "",
-    patientName: "",
+    firstName: "",
+    postName: "",
+    lastName: "",
+    gender: "M" as "M" | "F",
+    dateOfBirth: "",
+    weight: "",
+    temperature: "",
+    tension: "",
+    saturation: "",
+    phone: "",
+    address: "",
     reason: "",
     priority: "low" as "low" | "medium" | "high" | "urgent",
     notes: "",
-    isNewPatient: false,
-    dateOfBirth: "",
-    gender: "M" as "M" | "F"
   });
 
   const loadReception = useCallback(async () => {
@@ -222,41 +229,75 @@ export default function ReceptionPage() {
   };
 
   const handleSubmit = async () => {
-    if (!formData.reason || (formData.isNewPatient ? !formData.patientName : !formData.patientId)) {
+    if (!formData.reason) {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: "Veuillez remplir tous les champs obligatoires",
+        description: "Veuillez remplir le motif de visite.",
       });
       return;
     }
-    if (formData.isNewPatient && !formData.dateOfBirth) {
+    if (
+      !formData.firstName.trim() ||
+      !formData.postName.trim() ||
+      !formData.lastName.trim() ||
+      !formData.gender ||
+      !formData.weight.trim() ||
+      !formData.temperature.trim() ||
+      !formData.tension.trim() ||
+      !formData.saturation.trim() ||
+      !formData.phone.trim() ||
+      !formData.address.trim() ||
+      !formData.dateOfBirth
+    ) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: "La date de naissance est requise pour un nouveau patient",
+        title: "Champs manquants",
+        description: "Veuillez remplir tous les 10 champs obligatoires de la fiche patient : Prénom, Postnom, Nom, Sexe, Poids, Température, T.A, S02, Télé, Adresse.",
       });
       return;
     }
 
     try {
-      let patientId = formData.patientId;
-      if (formData.isNewPatient) {
-        const [firstName, ...rest] = formData.patientName.trim().split(/\s+/);
-        const created = await patientService.create({
-          firstName: firstName || formData.patientName,
-          lastName: rest.join(" ") || firstName || "Inconnu",
-          email: `accueil-${Date.now()}@patient.local`,
-          phone: "",
-          dateOfBirth: formData.dateOfBirth,
-          gender: formData.gender,
-          address: "",
-        });
-        patientId = created.id;
+      const weightNum = Number(formData.weight);
+      const tempNum = Number(formData.temperature);
+      const satNum = Number(formData.saturation);
+      const tensionStr = formData.tension.replace(/\s/g, "");
+
+      if (Number.isNaN(weightNum) || weightNum <= 0) {
+        toast({ variant: "destructive", title: "Erreur", description: "Poids invalide" });
+        return;
+      }
+      if (Number.isNaN(tempNum) || tempNum < 30 || tempNum > 45) {
+        toast({ variant: "destructive", title: "Erreur", description: "La température doit être entre 30 et 45 °C" });
+        return;
+      }
+      if (!/^\d{2,3}\/\d{2,3}$/.test(tensionStr)) {
+        toast({ variant: "destructive", title: "Erreur", description: "Indiquez la tension au format 120/80" });
+        return;
+      }
+      if (Number.isNaN(satNum) || satNum < 0 || satNum > 100) {
+        toast({ variant: "destructive", title: "Erreur", description: "La saturation S02 doit être un pourcentage entre 0 et 100" });
+        return;
       }
 
+      const created = await patientService.create({
+        firstName: formData.firstName.trim(),
+        postName: formData.postName.trim(),
+        lastName: formData.lastName.trim(),
+        email: `patient-${Date.now()}@patient.local`,
+        phone: formData.phone.trim(),
+        dateOfBirth: formData.dateOfBirth,
+        gender: formData.gender,
+        address: formData.address.trim(),
+        weight: weightNum,
+        temperature: tempNum,
+        tension: tensionStr,
+        saturation: satNum,
+      });
+
       await receptionService.registerArrival({
-        patientId,
+        patientId: created.id,
         patientName: "",
         reason: formData.reason,
         priority: formData.priority,
@@ -265,13 +306,20 @@ export default function ReceptionPage() {
       setIsDialogOpen(false);
       setFormData({
         patientId: "",
-        patientName: "",
+        firstName: "",
+        postName: "",
+        lastName: "",
+        gender: "M",
+        dateOfBirth: "",
+        weight: "",
+        temperature: "",
+        tension: "",
+        saturation: "",
+        phone: "",
+        address: "",
         reason: "",
         priority: "low",
         notes: "",
-        isNewPatient: false,
-        dateOfBirth: "",
-        gender: "M"
       });
       toast({
         title: "Patient enregistré",
@@ -558,59 +606,72 @@ export default function ReceptionPage() {
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>Enregistrer un patient</DialogTitle>
+              <DialogTitle>Enregistrer un nouveau patient</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="flex items-center gap-4">
-                <Button 
-                  variant={!formData.isNewPatient ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => handleChange("isNewPatient", false)}
-                >
-                  Patient existant
-                </Button>
-                <Button 
-                  variant={formData.isNewPatient ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => handleChange("isNewPatient", true)}
-                >
-                  Nouveau patient
-                </Button>
-              </div>
+              <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-2">
+                      <Label>Prénom *</Label>
+                      <Input value={formData.firstName} onChange={(e) => handleChange("firstName", e.target.value)} placeholder="Prénom" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Postnom *</Label>
+                      <Input value={formData.postName} onChange={(e) => handleChange("postName", e.target.value)} placeholder="Postnom" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Nom *</Label>
+                      <Input value={formData.lastName} onChange={(e) => handleChange("lastName", e.target.value)} placeholder="Nom" />
+                    </div>
+                  </div>
 
-              {formData.isNewPatient ? (
-                <>
-                <div className="space-y-2">
-                  <Label>Nom du patient *</Label>
-                  <Input 
-                    value={formData.patientName}
-                    onChange={(e) => handleChange("patientName", e.target.value)}
-                    placeholder="Prénom Nom"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Date de naissance *</Label>
-                    <Input type="date" value={formData.dateOfBirth} onChange={(e) => handleChange("dateOfBirth", e.target.value)} />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Date de naissance *</Label>
+                      <Input type="date" value={formData.dateOfBirth} onChange={(e) => handleChange("dateOfBirth", e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Sexe *</Label>
+                      <Select value={formData.gender} onValueChange={(v) => handleChange("gender", v)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="M">Masculin</SelectItem>
+                          <SelectItem value="F">Féminin</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Sexe *</Label>
-                    <Select value={formData.gender} onValueChange={(v) => handleChange("gender", v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="M">Masculin</SelectItem>
-                        <SelectItem value="F">Féminin</SelectItem>
-                      </SelectContent>
-                    </Select>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Télé *</Label>
+                      <Input type="tel" value={formData.phone} onChange={(e) => handleChange("phone", e.target.value)} placeholder="06XXXXXXXX" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Adress *</Label>
+                      <Input value={formData.address} onChange={(e) => handleChange("address", e.target.value)} placeholder="Adresse" />
+                    </div>
                   </div>
-                </div>
-                </>
-              ) : (
-                <div className="space-y-2">
-                  <Label>Sélectionner un patient *</Label>
-                  <PatientSelect patients={patients} value={formData.patientId} onValueChange={(v) => handleChange("patientId", v)} />
-                </div>
-              )}
+
+                  <div className="grid grid-cols-4 gap-2">
+                    <div className="space-y-2">
+                      <Label>Poids (kg) *</Label>
+                      <Input type="number" step="0.1" value={formData.weight} onChange={(e) => handleChange("weight", e.target.value)} placeholder="70" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Temp. (°C) *</Label>
+                      <Input type="number" step="0.1" value={formData.temperature} onChange={(e) => handleChange("temperature", e.target.value)} placeholder="37" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>T.A *</Label>
+                      <Input value={formData.tension} onChange={(e) => handleChange("tension", e.target.value)} placeholder="120/80" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>S02 (%) *</Label>
+                      <Input type="number" value={formData.saturation} onChange={(e) => handleChange("saturation", e.target.value)} placeholder="98" />
+                    </div>
+                  </div>
+              </div>
 
               <div className="space-y-2">
                 <Label>Motif de visite *</Label>

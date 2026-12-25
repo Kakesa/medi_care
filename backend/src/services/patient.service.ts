@@ -18,6 +18,7 @@ import type { AuthContext } from '../types/express.js';
 
 interface PatientWriteInput {
   firstName?: string;
+  postName?: string;
   lastName?: string;
   email?: string;
   phone?: string;
@@ -25,9 +26,10 @@ interface PatientWriteInput {
   gender?: 'M' | 'F';
   address?: string;
   bloodType?: string;
-  temperature?: number | null;
-  tension?: string | null;
-  saturation?: number | null;
+  weight?: number;
+  temperature?: number;
+  tension?: string;
+  saturation?: number;
   allergies?: string[];
   status?: 'outpatient' | 'hospitalized' | 'discharged';
   room?: string;
@@ -44,6 +46,7 @@ function toPatientDto(patient: {
   primaryDoctorId?: mongoose.Types.ObjectId | null;
   careTeamIds?: mongoose.Types.ObjectId[];
   firstName: string;
+  postName: string;
   lastName: string;
   email?: string | null;
   phone?: string | null;
@@ -51,6 +54,7 @@ function toPatientDto(patient: {
   gender?: string | null;
   address?: string | null;
   bloodType?: string | null;
+  weight?: number | null;
   temperature?: number | null;
   tension?: string | null;
   saturation?: number | null;
@@ -69,6 +73,7 @@ function toPatientDto(patient: {
     primaryDoctorId: patient.primaryDoctorId ? patient.primaryDoctorId.toString() : undefined,
     careTeamIds: (patient.careTeamIds ?? []).map((id) => id.toString()),
     firstName: patient.firstName,
+    postName: patient.postName,
     lastName: patient.lastName,
     email: patient.email || undefined,
     phone: patient.phone || undefined,
@@ -76,6 +81,7 @@ function toPatientDto(patient: {
     gender: patient.gender || undefined,
     address: patient.address || undefined,
     bloodType: patient.bloodType || undefined,
+    weight: patient.weight ?? undefined,
     temperature: patient.temperature ?? undefined,
     tension: patient.tension || undefined,
     saturation: patient.saturation ?? undefined,
@@ -249,6 +255,7 @@ export async function createPatient(
   const patient = await Patient.create({
     organizationId,
     firstName: input.firstName,
+    postName: input.postName,
     lastName: input.lastName,
     email: input.email?.toLowerCase(),
     phone: input.phone,
@@ -256,9 +263,10 @@ export async function createPatient(
     gender: input.gender,
     address: input.address,
     bloodType: input.bloodType,
-    temperature: input.temperature ?? undefined,
-    tension: input.tension || undefined,
-    saturation: input.saturation ?? undefined,
+    weight: input.weight,
+    temperature: input.temperature,
+    tension: input.tension,
+    saturation: input.saturation,
     allergies: input.allergies ?? [],
     status,
     room: status === 'hospitalized' ? input.room : undefined,
@@ -341,6 +349,7 @@ export async function updatePatient(
   }
 
   if (input.firstName) patient.firstName = input.firstName;
+  if (input.postName) patient.postName = input.postName;
   if (input.lastName) patient.lastName = input.lastName;
   if (input.email) patient.email = input.email.toLowerCase();
   if (input.phone !== undefined) patient.phone = input.phone;
@@ -348,9 +357,10 @@ export async function updatePatient(
   if (input.gender) patient.gender = input.gender;
   if (input.address !== undefined) patient.address = input.address;
   if (input.bloodType !== undefined) patient.bloodType = input.bloodType;
-  if (input.temperature !== undefined) patient.temperature = input.temperature ?? undefined;
-  if (input.tension !== undefined) patient.tension = input.tension || undefined;
-  if (input.saturation !== undefined) patient.saturation = input.saturation ?? undefined;
+  if (input.weight !== undefined) patient.weight = input.weight;
+  if (input.temperature !== undefined) patient.temperature = input.temperature;
+  if (input.tension !== undefined) patient.tension = input.tension;
+  if (input.saturation !== undefined) patient.saturation = input.saturation;
   if (input.allergies) patient.allergies = input.allergies;
   if (input.status) {
     patient.status = input.status;

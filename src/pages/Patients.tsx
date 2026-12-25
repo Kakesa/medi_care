@@ -70,7 +70,7 @@ const bloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 export default function Patients() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const canCreatePatient = user?.role !== "NURSE";
+  const canCreatePatient = false;
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [patients, setPatients] = useState<Patient[]>([]);

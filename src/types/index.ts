@@ -119,6 +119,7 @@ export interface UpdatePersonnelData extends Partial<CreatePersonnelData> {
 export interface Patient {
   id: string;
   firstName: string;
+  postName: string;
   lastName: string;
   email: string;
   phone: string;
@@ -126,9 +127,10 @@ export interface Patient {
   gender: Gender;
   address: string;
   bloodType?: string;
-  temperature?: number;
-  tension?: string;
-  saturation?: number;
+  weight: number;
+  temperature: number;
+  tension: string;
+  saturation: number;
   allergies?: string[];
   status: PatientStatus;
   room?: string;
@@ -139,6 +141,7 @@ export interface Patient {
 
 export interface CreatePatientData {
   firstName: string;
+  postName: string;
   lastName: string;
   email: string;
   phone: string;
@@ -146,9 +149,10 @@ export interface CreatePatientData {
   gender: Gender;
   address: string;
   bloodType?: string;
-  temperature?: number | null;
-  tension?: string | null;
-  saturation?: number | null;
+  weight: number;
+  temperature: number;
+  tension: string;
+  saturation: number;
   allergies?: string[];
 }
 

@@ -580,10 +580,7 @@ function DoctorWorkspace({
       onGroupByChange={setGroupBy}
       groupOptions={groupOptions}
       action={(
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild><Link to="/dashboard/appointments">Planifier un RDV</Link></Button>
-          <Button variant="hero" asChild><Link to="/dashboard/consultations">Nouvelle consultation</Link></Button>
-        </div>
+        <Button variant="outline" asChild><Link to="/dashboard/appointments">Planifier un RDV</Link></Button>
       )}
     >
       {view === "patients" ? <Patients /> : view === "consultations" ? <Consultations /> : <>

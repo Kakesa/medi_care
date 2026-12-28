@@ -4,7 +4,6 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
 import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
 import { ConsultationMoveMenu } from "@/components/workspace/ConsultationMoveMenu";
@@ -494,6 +493,11 @@ function DoctorWorkspace({
   const takeReceptionRequest = (request: Reception) => {
     navigate("/dashboard/consultations", { state: { openReceptionId: request.id } });
   };
+  const moveBoardItem = async (item: DoctorWorkItem, columnId: string) => {
+    if (!item.consultation) return;
+    if (!consultationWorkflowStages.some((stage) => stage.value === columnId)) return;
+    await changeStatus(item.id, columnId as ConsultationWorkflowStage);
+  };
   const statusClassName = (status: DoctorWorkItem["status"]) => (
     consultationWorkflowStages.find((workflowStatus) => workflowStatus.value === status)?.className
       ?? "border-destructive/30 bg-destructive/10 text-destructive"
@@ -525,6 +529,7 @@ function DoctorWorkspace({
   const columns = [
     { id: "todo", title: "À traiter" },
     { id: "in_progress", title: "En cours" },
+    { id: "treatment_review", title: "En revue" },
     { id: "completed", title: "Terminé" },
   ];
   const waitingPatients = receptionRequests.filter((item) => item.status === "waiting" || item.status === "to_process");
@@ -694,61 +699,62 @@ function DoctorWorkspace({
 
       {view === "board" && (
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          Le tableau affiche les consultations enregistrées. Cliquez sur le statut d’une consultation pour le modifier.
+          Glissez une consultation vers une autre colonne, ou ouvrez le menu ⋯ pour changer son statut.
         </p>
       )}
       {view === "board" && (
         <WorkspaceKanban<DoctorWorkItem>
           columns={columns.map((column) => ({
             ...column,
-              items: filteredItems.filter((item) => {
-                if (!item.consultation && !item.reception) return false;
-                const boardStatus = item.status === "treatment_review" ? "in_progress" : item.status;
-                return boardStatus === column.id;
-              }),
+            items: filteredItems.filter((item) => {
+              if (item.reception) return column.id === "todo";
+              return Boolean(item.consultation) && item.status === column.id;
+            }),
           }))}
           getKey={(item) => item.key}
+          canDrag={(item) => Boolean(item.consultation) && item.status !== "completed"}
+          onMove={moveBoardItem}
           renderCard={(item) => (
-            <Card className="cursor-pointer p-4 transition-shadow hover:shadow-md" onClick={() => openItem(item)}>
+            <article
+              className="rounded-lg border border-border/70 bg-card p-3 shadow-sm transition-shadow hover:shadow-md"
+              onClick={() => openItem(item)}
+            >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{item.patientName}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Réf. {recordReference(item)}</p>
-                  {item.reception && <p className="text-xs text-muted-foreground">Dossier · {item.reception.patientId.slice(-8).toUpperCase()}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  {item.consultation ? (
-                    renderMoveMenu(item, true)
-                  ) : (
-                    <Badge variant="outline" className={statusClassName(item.status)}>{item.statusLabel}</Badge>
-                  )}
-                </div>
-              </div>
-              <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{item.reason}</p>
-              <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-                <p>{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</p>
-                <p>{item.doctorName || "Médecin non renseigné"}</p>
-                {item.reception?.serviceName && <p>{item.reception.serviceName}</p>}
-                {item.reception?.notes && <p className="line-clamp-2">{item.reception.notes}</p>}
-                {item.priority && <Badge variant="outline" className="mt-1 border-warning/40 text-warning">{item.priority}</Badge>}
-                {item.reception && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                    <Button size="sm" onClick={() => takeReceptionRequest(item.reception!)}>Commencer la consultation</Button>
-                    {item.reception.source !== "consultation_request" && (
-                      <Select value={item.reception.status} onValueChange={(value) => void updateReceptionStatus(item.reception!, value as Reception["status"])}>
-                        <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="waiting">En attente</SelectItem>
-                          <SelectItem value="in_consultation">Pris en charge</SelectItem>
-                          <SelectItem value="completed">Terminé</SelectItem>
-                          <SelectItem value="cancelled">Annulé</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    )}
+                <Badge variant="outline" className={`text-[10px] uppercase tracking-wide ${statusClassName(item.status)}`}>
+                  {item.statusLabel}
+                </Badge>
+                {item.consultation ? (
+                  <div onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+                    {renderMoveMenu(item)}
                   </div>
-                )}
+                ) : null}
               </div>
-            </Card>
+              <p className="mt-2 line-clamp-2 text-sm font-semibold leading-snug">{item.reason}</p>
+              <p className="mt-1 truncate text-xs text-muted-foreground">{item.patientName}</p>
+              {item.reception && (
+                <p className="mt-1 text-xs text-muted-foreground">En attente à la réception</p>
+              )}
+              <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span className="font-mono">{recordReference(item)}</span>
+                <span className="truncate">{formatDate(item.date)}{item.time ? ` · ${item.time}` : ""}</span>
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary"
+                  title={item.doctorName}
+                >
+                  {(item.doctorName || "?").replace(/^Dr\.?\s*/i, "").slice(0, 1).toUpperCase()}
+                </span>
+              </div>
+              {item.priority && (
+                <Badge variant="outline" className="mt-2 border-warning/40 text-warning">{item.priority}</Badge>
+              )}
+              {item.reception && (
+                <div className="mt-2" onClick={(event) => event.stopPropagation()}>
+                  <Button size="sm" className="h-8 w-full" onClick={() => takeReceptionRequest(item.reception!)}>
+                    Commencer la consultation
+                  </Button>
+                </div>
+              )}
+            </article>
           )}
         />
       )}

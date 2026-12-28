@@ -78,7 +78,15 @@ export function ConsultationMoveMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52" onClick={(event) => event.stopPropagation()}>
-        <ConsultationMoveSubmenu currentStage={currentStage} onMove={onMove} itemLabel={itemLabel} />
+        {consultationWorkflowStages.map((stage) => (
+          <DropdownMenuItem
+            key={stage.value}
+            onClick={() => onMove(stage.value)}
+            disabled={currentStage === "completed" || currentStage === stage.value}
+          >
+            {stage.label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 interface WorkspaceColumn<T> {
   id: string;
@@ -11,27 +13,84 @@ interface WorkspaceKanbanProps<T> {
   columns: WorkspaceColumn<T>[];
   getKey: (item: T) => string;
   renderCard: (item: T) => ReactNode;
+  canDrag?: (item: T) => boolean;
+  onMove?: (item: T, columnId: string) => void | Promise<void>;
 }
 
-export function WorkspaceKanban<T>({ columns, getKey, renderCard }: WorkspaceKanbanProps<T>) {
+export function WorkspaceKanban<T>({ columns, getKey, renderCard, canDrag, onMove }: WorkspaceKanbanProps<T>) {
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [overColumn, setOverColumn] = useState<string | null>(null);
+  const itemsByKey = useMemo(() => {
+    const map = new Map<string, { item: T; columnId: string }>();
+    for (const column of columns) {
+      for (const item of column.items) map.set(getKey(item), { item, columnId: column.id });
+    }
+    return map;
+  }, [columns, getKey]);
+
+  const handleDrop = (columnId: string, event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    const key = event.dataTransfer.getData("text/plain") || draggingKey;
+    setDraggingKey(null);
+    setOverColumn(null);
+    if (!key || !onMove) return;
+    const found = itemsByKey.get(key);
+    if (!found || found.columnId === columnId) return;
+    void onMove(found.item, columnId);
+  };
+
   return (
-    <div className="-mx-1 flex min-h-72 gap-4 overflow-x-auto px-1 pb-3">
+    <div className="-mx-1 flex min-h-[32rem] gap-3 overflow-x-auto px-1 pb-3">
       {columns.map((column) => (
-        <section key={column.id} aria-label={`${column.title}, ${column.items.length} éléments`} className="w-[min(82vw,19rem)] shrink-0">
-          <div className="mb-3 flex items-center justify-between rounded-xl bg-muted/60 px-3 py-2">
-            <h2 className="text-sm font-semibold">{column.title}</h2>
-            <span className="rounded-full bg-background px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-              {column.items.length}
-            </span>
+        <section
+          key={column.id}
+          aria-label={`${column.title}, ${column.items.length} éléments`}
+          className={cn(
+            "flex w-[min(82vw,18.5rem)] shrink-0 flex-col rounded-xl bg-muted/50 p-2",
+            overColumn === column.id && "ring-2 ring-primary/50",
+          )}
+          onDragOver={(event) => {
+            if (!onMove) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setOverColumn(column.id);
+          }}
+          onDragLeave={() => setOverColumn((current) => current === column.id ? null : current)}
+          onDrop={(event) => handleDrop(column.id, event)}
+        >
+          <div className="mb-2 flex items-center gap-2 px-1 py-1">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{column.title}</h2>
+            <span className="text-xs tabular-nums text-muted-foreground">{column.items.length}</span>
+            {column.id === "completed" && <Check className="ml-auto h-3.5 w-3.5 text-success" />}
           </div>
-          <div className="space-y-3">
+          <div className="flex min-h-56 flex-1 flex-col gap-2">
             {column.items.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-                Aucun élément
+              <div className="rounded-lg border border-dashed border-border/80 px-3 py-8 text-center text-xs text-muted-foreground">
+                Déposez une consultation ici
               </div>
-            ) : column.items.map((item) => (
-              <div key={getKey(item)}>{renderCard(item)}</div>
-            ))}
+            ) : column.items.map((item) => {
+              const key = getKey(item);
+              const draggable = Boolean(onMove && (canDrag ? canDrag(item) : true));
+              return (
+                <div
+                  key={key}
+                  draggable={draggable}
+                  onDragStart={(event) => {
+                    if (!draggable) return;
+                    event.dataTransfer.setData("text/plain", key);
+                    event.dataTransfer.effectAllowed = "move";
+                    setDraggingKey(key);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingKey(null);
+                    setOverColumn(null);
+                  }}
+                  className={cn(draggable && "cursor-grab active:cursor-grabbing", draggingKey === key && "opacity-50")}
+                >
+                  {renderCard(item)}
+                </div>
+              );
+            })}
           </div>
         </section>
       ))}

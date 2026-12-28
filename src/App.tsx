@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -46,6 +46,7 @@ import NurseShifts from "./pages/NurseShifts";
 import { DashboardLayout } from "./components/layout/DashboardLayout";
 import { WorkBadgeProvider } from "./contexts/WorkBadgeContext";
 import { RequireRole } from "./components/auth/RequireRole";
+import { useAuth } from "./contexts/AuthContext";
 
 const queryClient = new QueryClient();
 
@@ -59,6 +60,21 @@ function SessionGuard() {
   }, [navigate]);
 
   return null;
+}
+
+function ConsultationsRoute() {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (user?.role === "DOCTOR") {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+        state={{ ...(typeof location.state === "object" && location.state ? location.state : {}), workspaceView: "consultations" }}
+      />
+    );
+  }
+  return <Consultations />;
 }
 
 const App = () => (
@@ -89,7 +105,7 @@ const App = () => (
                 <Route path="patients" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "RECEPTIONIST", "NURSE"]}><Patients /></RequireRole>} />
                 <Route path="patients/:patientId" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "RECEPTIONIST", "NURSE"]}><PatientDossier /></RequireRole>} />
                 <Route path="appointments" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "RECEPTIONIST"]}><Appointments /></RequireRole>} />
-                <Route path="consultations" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "NURSE", "RECEPTIONIST"]}><Consultations /></RequireRole>} />
+                <Route path="consultations" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "NURSE", "RECEPTIONIST"]}><ConsultationsRoute /></RequireRole>} />
                 <Route path="nursing" element={<RequireRole roles={["HOSPITAL_ADMIN", "DOCTOR", "NURSE"]}><NursingCare /></RequireRole>} />
                 <Route path="gardes" element={<RequireRole roles={["HOSPITAL_ADMIN"]}><NurseShifts /></RequireRole>} />
                 <Route path="reception" element={<RequireRole roles={["HOSPITAL_ADMIN", "RECEPTIONIST"]}><Reception /></RequireRole>} />

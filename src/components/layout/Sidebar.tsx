@@ -120,9 +120,11 @@ export function Sidebar({ variant = "fixed", onNavigate, collapsed: collapsedPro
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 scrollbar-thin">
         <ul className="space-y-1">
           {navigation.map((item, index) => {
-            const isActive = item.matchPrefix
-              ? location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
-              : location.pathname === item.href;
+            const isActive = item.href === "/dashboard" && user?.role === "DOCTOR"
+              ? location.pathname === "/dashboard" || location.pathname === "/dashboard/consultations"
+              : item.matchPrefix
+                ? location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
+                : location.pathname === item.href;
             const count = badges[item.href] || 0;
             return (
               <li 

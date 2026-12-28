@@ -124,7 +124,7 @@ function itemsPayload(lines: OrdonnanceLine[]) {
 export default function Consultations() {
   const { toast } = useToast();
   const { user } = useAuth();
-  const location = useLocation<{ openConsultationId?: string }>();
+  const location = useLocation<{ openConsultationId?: string; openReceptionId?: string; workspaceView?: string }>();
   const navigate = useNavigate();
   const canWrite = user?.role === "HOSPITAL_ADMIN" || user?.role === "DOCTOR";
   const canDelete = user?.role === "HOSPITAL_ADMIN";

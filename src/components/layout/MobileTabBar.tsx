@@ -79,10 +79,14 @@ export function MobileTabBar() {
     .filter((item): item is (typeof available)[number] => Boolean(item));
   const tabs = ordered.slice(0, 4);
   const more = ordered.slice(4);
-  const isNavActive = (href: string, matchPrefix?: boolean) =>
-    matchPrefix
+  const isNavActive = (href: string, matchPrefix?: boolean) => {
+    if (href === "/dashboard" && user?.role === "DOCTOR") {
+      return location.pathname === "/dashboard" || location.pathname === "/dashboard/consultations";
+    }
+    return matchPrefix
       ? location.pathname === href || location.pathname.startsWith(`${href}/`)
       : location.pathname === href;
+  };
   const moreActive = more.some((item) => isNavActive(item.href, item.matchPrefix));
   const moreCount = more.reduce((sum, item) => sum + (badges[item.href] || 0), 0);
 

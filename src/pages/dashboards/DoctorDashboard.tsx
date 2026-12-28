@@ -13,7 +13,7 @@ import { consultationService } from "@/services/consultationService";
 import { patientService } from "@/services/patientService";
 import { receptionService } from "@/services/receptionService";
 import type { Appointment, Consultation, Patient, Reception } from "@/types";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Patients from "@/pages/Patients";
 import Consultations from "@/pages/Consultations";
 import { useToast } from "@/hooks/use-toast";
@@ -391,8 +391,21 @@ function DoctorWorkspace({
   onRespond: (id: string, decision: "accept" | "decline") => void;
 }) {
   const navigate = useNavigate();
+  const location = useLocation<{ workspaceView?: WorkspaceView; openConsultationId?: string; openReceptionId?: string }>();
   const { toast } = useToast();
   const [view, setView] = useState<WorkspaceView>("summary");
+
+  useEffect(() => {
+    const state = location.state;
+    if (state?.workspaceView === "consultations" || state?.openConsultationId || state?.openReceptionId) {
+      setView("consultations");
+    }
+  }, [location.state]);
+
+  const openConsultations = (state?: { openConsultationId?: string; openReceptionId?: string }) => {
+    setView("consultations");
+    navigate("/dashboard", { state: { workspaceView: "consultations", ...state } });
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupBy, setGroupBy] = useState("none");
@@ -491,7 +504,7 @@ function DoctorWorkspace({
     );
   };
   const takeReceptionRequest = (request: Reception) => {
-    navigate("/dashboard/consultations", { state: { openReceptionId: request.id } });
+    openConsultations({ openReceptionId: request.id });
   };
   const moveBoardItem = async (item: DoctorWorkItem, columnId: string) => {
     if (!item.consultation) return;
@@ -550,7 +563,7 @@ function DoctorWorkspace({
   };
   const openItem = (item: DoctorWorkItem) => {
     if (item.consultation) {
-      navigate("/dashboard/consultations", { state: { openConsultationId: item.id } });
+      openConsultations({ openConsultationId: item.id });
     } else if (item.reception) {
       navigate(`/dashboard/patients/${item.reception.patientId}`);
     } else {
@@ -638,9 +651,9 @@ function DoctorWorkspace({
                     </div>
                   </div>
                 ))}
-                <Link to="/dashboard/consultations" className="inline-block text-sm text-primary hover:underline">
+                <button type="button" onClick={() => openConsultations()} className="inline-block text-sm text-primary hover:underline">
                   Voir toute la file
-                </Link>
+                </button>
               </CardContent>
             </Card>
 

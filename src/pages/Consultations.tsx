@@ -471,7 +471,7 @@ export default function Consultations() {
             Gestion des consultations et diagnostics
           </p>
         </div>
-        {canWrite && (
+        {canWrite && user?.role !== "DOCTOR" && (
           <Button variant="hero" size="sm" className="shrink-0 md:h-11 md:px-5" onClick={() => openCreate()}>
             <Plus className="h-4 w-4 md:mr-2 md:h-5 md:w-5" />
             <span className="ml-1 md:ml-0">Nouvelle</span>

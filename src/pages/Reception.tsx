@@ -109,7 +109,6 @@ export default function ReceptionPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   
   const [formData, setFormData] = useState({
-    patientId: "",
     firstName: "",
     postName: "",
     lastName: "",
@@ -305,7 +304,6 @@ export default function ReceptionPage() {
       });
       setIsDialogOpen(false);
       setFormData({
-        patientId: "",
         firstName: "",
         postName: "",
         lastName: "",

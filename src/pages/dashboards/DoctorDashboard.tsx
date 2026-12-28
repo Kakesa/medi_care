@@ -21,7 +21,6 @@ import { useToast } from "@/hooks/use-toast";
 import { apiMessage } from "@/lib/apiError";
 import { consultationWorkflowStages, getConsultationWorkflowStage, type ConsultationWorkflowStage } from "@/lib/consultationWorkflow";
 import { NurseShiftBoard } from "@/components/nursing/NurseShiftBoard";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 function todayIso() {
   const date = new Date();
@@ -528,11 +527,13 @@ function DoctorWorkspace({
     { id: "in_progress", title: "En cours" },
     { id: "completed", title: "Terminé" },
   ];
-  const chartData = [
-    { name: "À traiter", value: items.filter((item) => item.status === "todo").length, color: "hsl(var(--primary))" },
-    { name: "En cours", value: items.filter((item) => item.status === "in_progress").length, color: "hsl(var(--warning))" },
-    { name: "Terminées", value: items.filter((item) => item.status === "completed").length, color: "hsl(var(--success))" },
-  ];
+  const waitingPatients = receptionRequests.filter((item) => item.status === "waiting" || item.status === "to_process");
+  const priorityLabel: Record<string, string> = {
+    low: "Faible",
+    medium: "Moyen",
+    high: "Élevé",
+    urgent: "Urgent",
+  };
   const todayConsultations = consultations.filter((item) => item.date === todayIso());
   const emergencyAppointments = appointments.filter((item) => item.type === "emergency" && item.status !== "cancelled");
   const recentItems = [...items].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
@@ -611,33 +612,33 @@ function DoctorWorkspace({
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Card>
-              <CardHeader><CardTitle>Répartition de l’activité</CardTitle></CardHeader>
-              <CardContent>
-                {items.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-muted-foreground">Aucune consultation ou rendez-vous à afficher.</p>
-                ) : (
-                  <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <div className="h-56 min-w-0">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie data={chartData.filter((entry) => entry.value > 0)} dataKey="value" nameKey="name" innerRadius={58} outerRadius={88} paddingAngle={3}>
-                            {chartData.filter((entry) => entry.value > 0).map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                          </Pie>
-                          <Tooltip />
-                        </PieChart>
-                      </ResponsiveContainer>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-primary" />
+                  Patients en file d’attente
+                </CardTitle>
+                <Badge variant="secondary">{waitingPatients.length}</Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {waitingPatients.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">Aucun patient en attente pour le moment.</p>
+                ) : waitingPatients.map((entry) => (
+                  <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary/50 p-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{entry.patientName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {entry.arrivalTime || entry.scheduledTime || "—"} · {entry.consultationType || entry.reason}
+                      </p>
                     </div>
-                    <div className="space-y-2">
-                      {chartData.map((entry) => (
-                        <div key={entry.name} className="flex items-center gap-2 text-sm">
-                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
-                          <span className="text-muted-foreground">{entry.name}</span>
-                          <span className="ml-auto font-semibold tabular-nums">{entry.value}</span>
-                        </div>
-                      ))}
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">{priorityLabel[entry.priority] || entry.priority}</Badge>
+                      <Button size="sm" onClick={() => takeReceptionRequest(entry)}>Consulter</Button>
                     </div>
                   </div>
-                )}
+                ))}
+                <Link to="/dashboard/consultations" className="inline-block text-sm text-primary hover:underline">
+                  Voir toute la file
+                </Link>
               </CardContent>
             </Card>
 

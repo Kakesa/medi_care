@@ -171,4 +171,58 @@ describe('Demandes de consultation de la réception', () => {
 
     expect(response.status).toBe(400);
   });
+
+  it('interdit au réceptionniste de terminer une consultation, même sur une arrivée déjà orientée', async () => {
+    const organization = await createOrganization();
+    const receptionist = await createUser({ role: 'RECEPTIONIST', organizationId: organization.id });
+    const doctorUser = await createUser({ role: 'DOCTOR', organizationId: organization.id });
+    const doctor = await Personnel.create({
+      organizationId: organization.id,
+      userId: doctorUser.user.id,
+      firstName: 'Nina',
+      lastName: 'Kabila',
+      email: doctorUser.user.email,
+      role: 'doctor',
+      department: 'Cardiologie',
+      status: 'active',
+    });
+    const patient = await request(app).post('/api/patients').set(bearer(receptionist.token)).send({
+      firstName: 'Lina',
+      postName: 'Amina',
+      lastName: 'Mbeki',
+      phone: '0990000000',
+      dateOfBirth: '1990-04-12',
+      gender: 'F',
+      address: '12 avenue de la Paix',
+      weight: 62,
+      temperature: 36.8,
+      tension: '120/80',
+      saturation: 98,
+    });
+    expect(patient.status).toBe(201);
+
+    const arrival = await request(app).post('/api/reception').set(bearer(receptionist.token)).send({
+      patientId: patient.body.id,
+      reason: 'Fièvre',
+    });
+    expect(arrival.status).toBe(201);
+
+    const assigned = await request(app)
+      .patch(`/api/reception/${arrival.body.id}/assign`)
+      .set(bearer(receptionist.token))
+      .send({ doctorId: doctor.id });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.status).toBe('in_consultation');
+
+    const receptionistComplete = await request(app)
+      .patch(`/api/reception/${arrival.body.id}/status`)
+      .set(bearer(receptionist.token))
+      .send({ status: 'completed' });
+    expect(receptionistComplete.status).toBe(403);
+
+    const stillOpen = await request(app)
+      .get(`/api/reception/${arrival.body.id}`)
+      .set(bearer(receptionist.token));
+    expect(stillOpen.body.status).toBe('in_consultation');
+  });
 });

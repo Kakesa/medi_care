@@ -203,6 +203,9 @@ export async function updateReception(
   ) {
     throw new ApiError(403, 'Seul le circuit médical peut faire avancer cette demande vers une consultation.', 'CLINICAL_ACTION_REQUIRED');
   }
+  if (actor.role === ROLES.RECEPTIONIST && input.status === 'completed') {
+    throw new ApiError(403, 'Seul le médecin peut terminer une consultation.', 'CLINICAL_ACTION_REQUIRED');
+  }
   if (input.reason !== undefined) row.reason = input.reason.trim();
   if (input.priority) row.priority = input.priority;
   if (input.notes !== undefined) row.notes = input.notes.trim();

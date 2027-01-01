@@ -66,7 +66,7 @@ export function WorkspaceKanban<T>({ columns, getKey, renderCard, canDrag, onMov
           <div className="flex min-h-56 flex-1 flex-col gap-2">
             {column.items.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border/80 px-3 py-8 text-center text-xs text-muted-foreground">
-                Déposez une consultation ici
+                {onMove ? "Déposez une consultation ici" : "Aucune consultation"}
               </div>
             ) : column.items.map((item) => {
               const key = getKey(item);

@@ -35,6 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { receptionService } from "@/services/receptionService";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
@@ -89,7 +90,9 @@ function emptyConsultationRequest() {
 
 export default function ReceptionPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const canCompleteConsultation = user?.role === "HOSPITAL_ADMIN";
   const [receptionList, setReceptionList] = useState<Reception[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Personnel[]>([]);
@@ -491,7 +494,7 @@ export default function ReceptionPage() {
             </SelectContent>
           </Select>
         )}
-        {entry.status === "in_consultation" && (
+        {canCompleteConsultation && entry.status === "in_consultation" && (
           <Button variant="outline" size="sm" onClick={() => handleStatusChange(entry.id, "completed")}>
             <CheckCircle className="mr-1 h-4 w-4" />Terminer
           </Button>
@@ -843,7 +846,7 @@ export default function ReceptionPage() {
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <Badge variant="outline" className={priorityConfig[entry.priority].color}>{priorityConfig[entry.priority].label}</Badge>
-                  {renderQueueActions(entry)}
+                  {user?.role !== "RECEPTIONIST" && renderQueueActions(entry)}
                 </div>
               </Card>
             );

@@ -268,6 +268,7 @@ export interface Reception {
   serviceName?: string;
   priority: ReceptionPriority;
   status: ReceptionStatus;
+  consultationStatus?: ConsultationStatus;
   assignedDoctor?: string;
   doctorId?: string;
   notes?: string;

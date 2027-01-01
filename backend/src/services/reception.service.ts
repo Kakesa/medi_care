@@ -1,5 +1,6 @@
 import { ROLES } from '../config/permissions.js';
 import { User } from '../models/User.js';
+import { Consultation } from '../models/Consultation.js';
 import { ReceptionEntry } from '../models/ReceptionEntry.js';
 import { ApiError } from '../utils/ApiError.js';
 import { dateOnly, utcDayBounds } from '../utils/dates.js';
@@ -48,7 +49,25 @@ function toReceptionDto(row: {
     assignedDoctor: row.assignedDoctor || undefined,
     notes: row.notes || undefined,
     createdAt: row.createdAt,
+    consultationStatus: undefined as string | undefined,
   };
+}
+
+async function attachConsultationStatus<T extends { id: string }>(organizationId: string, rows: T[]) {
+  if (rows.length === 0) return rows;
+  const consultations = await Consultation.find({
+    organizationId,
+    receptionEntryId: { $in: rows.map((row) => row.id) },
+  }).select('receptionEntryId status');
+  const statusByReception = new Map(
+    consultations
+      .filter((row) => row.receptionEntryId)
+      .map((row) => [row.receptionEntryId!.toString(), row.status]),
+  );
+  return rows.map((row) => ({
+    ...row,
+    consultationStatus: statusByReception.get(row.id),
+  }));
 }
 
 function nowTime() {
@@ -62,7 +81,7 @@ export async function listReception(organizationId: string, query: { page?: numb
     ReceptionEntry.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     ReceptionEntry.countDocuments(filter),
   ]);
-  return paginated(rows.map((row) => toReceptionDto(row)), total, page, limit);
+  return paginated(await attachConsultationStatus(organizationId, rows.map((row) => toReceptionDto(row))), total, page, limit);
 }
 
 export async function getReception(actor: AuthContext, organizationId: string, id: string, ip?: string) {

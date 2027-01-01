@@ -437,10 +437,17 @@ export default function ReceptionPage() {
     { value: "service", label: "Par service" },
     { value: "type", label: "Par type de consultation" },
   ];
+  const receptionBoardColumn = (entry: Reception) => {
+    if (entry.status === "completed" || entry.consultationStatus === "completed") return "completed";
+    if (entry.consultationStatus === "treatment_review") return "treatment_review";
+    if (entry.status === "in_consultation" || entry.consultationStatus === "in_progress") return "in_progress";
+    return "todo";
+  };
   const queueColumns = [
-    { id: "to_process", title: "À traiter", items: filteredList.filter((entry) => entry.status === "to_process" || entry.status === "waiting") },
-    { id: "in_consultation", title: "En cours", items: filteredList.filter((entry) => entry.status === "in_consultation") },
-    { id: "completed", title: "Terminé", items: filteredList.filter((entry) => entry.status === "completed") },
+    { id: "todo", title: "À traiter", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "todo") },
+    { id: "in_progress", title: "En cours", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "in_progress") },
+    { id: "treatment_review", title: "En revue", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "treatment_review") },
+    { id: "completed", title: "Terminé", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "completed") },
   ];
   const formatDate = (date: string) => {
     if (!date) return "—";

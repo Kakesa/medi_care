@@ -37,11 +37,13 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { receptionService } from "@/services/receptionService";
+import { consultationService } from "@/services/consultationService";
 import { patientService } from "@/services/patientService";
 import { personnelService } from "@/services/personnelService";
 import { appointmentService } from "@/services/appointmentService";
-import type { Appointment, Patient, Personnel, Reception, ReceptionPriority } from "@/types";
+import type { Appointment, Consultation, Patient, Personnel, Reception, ReceptionPriority } from "@/types";
 import { apiMessage } from "@/lib/apiError";
+import { consultationWorkflowStages, getConsultationWorkflowStage } from "@/lib/consultationWorkflow";
 import { Link, useNavigate } from "react-router-dom";
 import Patients from "@/pages/Patients";
 import Consultations from "@/pages/Consultations";
@@ -70,6 +72,31 @@ const priorityOrder: Record<Reception["priority"], number> = {
   low: 3,
 };
 
+type ReceptionBoardColumn = "todo" | "in_progress" | "treatment_review" | "completed";
+
+type ReceptionBoardItem = {
+  key: string;
+  patientId: string;
+  patientName: string;
+  reason: string;
+  doctorName: string;
+  doctorId?: string;
+  detail: string;
+  column: ReceptionBoardColumn;
+  statusLabel: string;
+  priority?: ReceptionPriority;
+  serviceName?: string;
+  consultationType?: string;
+  reception?: Reception;
+};
+
+function receptionFallbackColumn(entry: Reception): ReceptionBoardColumn {
+  if (entry.consultationStatus) return getConsultationWorkflowStage(entry.consultationStatus);
+  if (entry.status === "completed") return "completed";
+  if (entry.status === "in_consultation") return "in_progress";
+  return "todo";
+}
+
 function todayIso() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -94,6 +121,7 @@ export default function ReceptionPage() {
   const navigate = useNavigate();
   const canCompleteConsultation = user?.role === "HOSPITAL_ADMIN";
   const [receptionList, setReceptionList] = useState<Reception[]>([]);
+  const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Personnel[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -130,12 +158,14 @@ export default function ReceptionPage() {
 
   const loadReception = useCallback(async () => {
     try {
-      const [queue, patientResult, doctorResult] = await Promise.all([
+      const [queue, consultationResult, patientResult, doctorResult] = await Promise.all([
         receptionService.getQueue({ limit: 100 }),
+        consultationService.getAll({ limit: 100 }),
         patientService.getAll({ limit: 100 }),
         personnelService.getDoctors(),
       ]);
       setReceptionList(queue.data);
+      setConsultations(consultationResult.data);
       setPatients(patientResult.data);
       setDoctors(doctorResult);
       try {
@@ -161,6 +191,33 @@ export default function ReceptionPage() {
   useEffect(() => {
     void loadReception();
   }, [loadReception]);
+
+  useEffect(() => {
+    if (view !== "board") return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const [queue, consultationResult] = await Promise.all([
+          receptionService.getQueue({ limit: 100 }),
+          consultationService.getAll({ limit: 100 }),
+        ]);
+        if (!active) return;
+        setReceptionList(queue.data);
+        setConsultations(consultationResult.data);
+      } catch {
+        // Le tableau garde ses dernières données jusqu'au prochain rafraîchissement.
+      }
+    };
+    const onRefresh = () => void refresh();
+    onRefresh();
+    const interval = window.setInterval(onRefresh, 30000);
+    window.addEventListener("focus", onRefresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onRefresh);
+    };
+  }, [view]);
 
   const handleChange = (field: string, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -440,23 +497,80 @@ export default function ReceptionPage() {
     { value: "service", label: "Par service" },
     { value: "type", label: "Par type de consultation" },
   ];
-  const receptionBoardColumn = (entry: Reception) => {
-    if (entry.status === "completed" || entry.consultationStatus === "completed") return "completed";
-    if (entry.consultationStatus === "treatment_review") return "treatment_review";
-    if (entry.status === "in_consultation" || entry.consultationStatus === "in_progress") return "in_progress";
-    return "todo";
-  };
-  const queueColumns = [
-    { id: "todo", title: "À traiter", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "todo") },
-    { id: "in_progress", title: "En cours", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "in_progress") },
-    { id: "treatment_review", title: "En revue", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "treatment_review") },
-    { id: "completed", title: "Terminé", items: filteredList.filter((entry) => receptionBoardColumn(entry) === "completed") },
-  ];
   const formatDate = (date: string) => {
     if (!date) return "—";
     const parsed = new Date(`${date.slice(0, 10)}T00:00:00`);
     return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString("fr-FR");
   };
+  const linkedReceptionIds = new Set(consultations.map((item) => item.receptionEntryId).filter((id): id is string => Boolean(id)));
+  const boardItems: ReceptionBoardItem[] = [
+    ...receptionList
+      .filter((entry) => entry.status !== "cancelled" && !linkedReceptionIds.has(entry.id))
+      .map((entry) => {
+        const column = receptionFallbackColumn(entry);
+        return {
+          key: `reception-${entry.id}`,
+          patientId: entry.patientId,
+          patientName: entry.patientName,
+          reason: entry.consultationType || entry.reason,
+          doctorName: entry.assignedDoctor || "Médecin à orienter",
+          doctorId: entry.doctorId,
+          detail: entry.source === "consultation_request"
+            ? `${formatDate(entry.scheduledDate || "")} · ${entry.scheduledTime || "Heure non renseignée"}`
+            : `Arrivée à ${entry.arrivalTime}`,
+          column,
+          statusLabel: consultationWorkflowStages.find((stage) => stage.value === column)?.label ?? "À traiter",
+          priority: entry.priority,
+          serviceName: entry.serviceName,
+          consultationType: entry.consultationType,
+          reception: entry,
+        };
+      }),
+    ...consultations.map((consultation) => {
+      const reception = receptionList.find((entry) => entry.id === consultation.receptionEntryId);
+      const column = getConsultationWorkflowStage(consultation.status);
+      return {
+        key: `consultation-${consultation.id}`,
+        patientId: consultation.patientId,
+        patientName: consultation.patientName,
+        reason: consultation.plainte?.trim() || reception?.consultationType || reception?.reason || "Consultation",
+        doctorName: consultation.doctorName,
+        doctorId: consultation.doctorId,
+        detail: formatDate(consultation.date),
+        column,
+        statusLabel: consultationWorkflowStages.find((stage) => stage.value === column)?.label ?? "En cours",
+        priority: reception?.priority,
+        serviceName: reception?.serviceName,
+        consultationType: reception?.consultationType,
+        reception,
+      };
+    }),
+  ];
+  const filteredBoardItems = boardItems.filter((item) => {
+    const matchesQuery = !query
+      || item.patientName.toLocaleLowerCase("fr").includes(query)
+      || item.reason.toLocaleLowerCase("fr").includes(query)
+      || item.doctorName.toLocaleLowerCase("fr").includes(query)
+      || item.patientId.toLocaleLowerCase("fr").includes(query)
+      || item.serviceName?.toLocaleLowerCase("fr").includes(query)
+      || item.consultationType?.toLocaleLowerCase("fr").includes(query);
+    const matchesDoctor = doctorFilter === "all"
+      || (doctorFilter === "unassigned" ? !item.doctorId : item.doctorId === doctorFilter);
+    const matchesService = serviceFilter === "all" || item.serviceName === serviceFilter;
+    const matchesPriority = priorityFilter === "all" || item.priority === priorityFilter;
+    const matchesType = typeFilter === "all" || item.consultationType === typeFilter;
+    const matchesStatus = statusFilter === "all"
+      || (statusFilter === "to_process" || statusFilter === "waiting" ? item.column === "todo" : false)
+      || (statusFilter === "in_consultation" ? item.column === "in_progress" || item.column === "treatment_review" : false)
+      || (statusFilter === "completed" ? item.column === "completed" : false);
+    return matchesQuery && matchesDoctor && matchesService && matchesPriority && matchesType && matchesStatus;
+  });
+  const queueColumns = [
+    { id: "todo", title: "À traiter", items: filteredBoardItems.filter((item) => item.column === "todo") },
+    { id: "in_progress", title: "En cours", items: filteredBoardItems.filter((item) => item.column === "in_progress") },
+    { id: "treatment_review", title: "En revue", items: filteredBoardItems.filter((item) => item.column === "treatment_review") },
+    { id: "completed", title: "Terminé", items: filteredBoardItems.filter((item) => item.column === "completed") },
+  ];
   const renderQueueActions = (entry: Reception) => {
     if (entry.source === "consultation_request") {
       return (
@@ -820,33 +934,30 @@ export default function ReceptionPage() {
       {view === "board" && (
         <WorkspaceKanban
           columns={queueColumns}
-          getKey={(entry) => entry.id}
-          renderCard={(entry) => {
-            const StatusIcon = statusConfig[entry.status].icon;
+          getKey={(item) => item.key}
+          renderCard={(item) => {
+            const stage = consultationWorkflowStages.find((workflowStage) => workflowStage.value === item.column);
             return (
               <Card
-                className={`cursor-pointer p-4 transition-shadow hover:shadow-md ${entry.priority === "urgent" && entry.status === "waiting" ? "border-destructive/40 bg-destructive/5" : ""}`}
-                onClick={() => navigate(`/dashboard/patients/${entry.patientId}`)}
+                className={`cursor-pointer p-4 transition-shadow hover:shadow-md ${item.priority === "urgent" && item.column === "todo" ? "border-destructive/40 bg-destructive/5" : ""}`}
+                onClick={() => navigate(`/dashboard/patients/${item.patientId}`)}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold">{entry.patientName}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Dossier · {entry.patientId.slice(-8).toUpperCase()}</p>
-                    {entry.source === "consultation_request" && <p className="text-xs text-muted-foreground">Demande · {entry.id.slice(-8).toUpperCase()}</p>}
+                    <p className="truncate font-semibold">{item.patientName}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Dossier · {item.patientId.slice(-8).toUpperCase()}</p>
                   </div>
-                  <Badge variant="outline" className={statusConfig[entry.status].color}><StatusIcon className="mr-1 h-3 w-3" />{statusConfig[entry.status].label}</Badge>
+                  <Badge variant="outline" className={stage?.className}>{item.statusLabel}</Badge>
                 </div>
-                <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{entry.consultationType || entry.reason}</p>
+                <p className="mt-3 line-clamp-2 text-sm text-foreground/80">{item.reason}</p>
                 <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-                  {entry.source === "consultation_request"
-                    ? <p>{formatDate(entry.scheduledDate || "")} · {entry.scheduledTime || "Heure non renseignée"}{entry.duration ? ` · ${entry.duration} min` : ""}</p>
-                    : <p>Arrivée à {entry.arrivalTime}</p>}
-                  <p>{entry.assignedDoctor || "Médecin à orienter"}</p>
-                  {entry.serviceName && <p>{entry.serviceName}</p>}
+                  <p>{item.detail}</p>
+                  <p>{item.doctorName}</p>
+                  {item.serviceName && <p>{item.serviceName}</p>}
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <Badge variant="outline" className={priorityConfig[entry.priority].color}>{priorityConfig[entry.priority].label}</Badge>
-                  {user?.role !== "RECEPTIONIST" && renderQueueActions(entry)}
+                  {item.priority ? <Badge variant="outline" className={priorityConfig[item.priority].color}>{priorityConfig[item.priority].label}</Badge> : <span />}
+                  {user?.role !== "RECEPTIONIST" && item.reception && item.key.startsWith("reception-") && renderQueueActions(item.reception)}
                 </div>
               </Card>
             );

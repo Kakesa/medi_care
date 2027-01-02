@@ -129,7 +129,7 @@ export interface Patient {
   bloodType?: string;
   weight: number;
   temperature: number;
-  tension: string;
+  tension?: string;
   saturation: number;
   allergies?: string[];
   status: PatientStatus;
@@ -151,12 +151,13 @@ export interface CreatePatientData {
   bloodType?: string;
   weight: number;
   temperature: number;
-  tension: string;
+  tension?: string;
   saturation: number;
   allergies?: string[];
 }
 
-export interface UpdatePatientData extends Partial<CreatePatientData> {
+export interface UpdatePatientData extends Partial<Omit<CreatePatientData, "tension">> {
+  tension?: string | null;
   status?: PatientStatus;
   room?: string;
 }

@@ -58,6 +58,8 @@ import { useToast } from "@/hooks/use-toast";
 import { patientService } from "@/services/patientService";
 import type { Patient } from "@/types";
 import { apiMessage } from "@/lib/apiError";
+import { BloodPressureField } from "@/components/patients/BloodPressureField";
+import { normalizeBloodPressure, validateBloodPressure } from "@/lib/bloodPressure";
 
 const statusConfig = {
   hospitalized: { label: "Hospitalisé", color: "bg-warning/10 text-warning border-warning/20" },
@@ -218,8 +220,10 @@ export default function Patients() {
       toast({ variant: "destructive", title: "Erreur", description: "La température doit être entre 30 et 45 °C" });
       return;
     }
-    if (tension && !/^\d{2,3}\/\d{2,3}$/.test(tension)) {
-      toast({ variant: "destructive", title: "Erreur", description: "Indiquez la tension au format 120/80" });
+    const keepSavedTension = Boolean(isEditing && selectedPatient?.tension && formData.tension === selectedPatient.tension);
+    const tensionError = keepSavedTension ? null : validateBloodPressure(tension);
+    if (tensionError) {
+      toast({ variant: "destructive", title: "Erreur", description: tensionError });
       return;
     }
     if (saturation != null && (!Number.isInteger(saturation) || saturation < 0 || saturation > 100)) {
@@ -237,7 +241,7 @@ export default function Patients() {
       address: formData.address || undefined,
       bloodType: formData.bloodType || undefined,
       temperature: formData.temperature ? Number(formData.temperature) : null,
-      tension: formData.tension.replace(/\s/g, "") || null,
+      tension: keepSavedTension ? undefined : normalizeBloodPressure(tension) || (isEditing ? null : undefined),
       saturation: formData.saturation ? Number(formData.saturation) : null,
       status: formData.status,
       room: formData.status === "hospitalized" ? formData.room || undefined : undefined,
@@ -432,7 +436,7 @@ export default function Patients() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="patient-temperature">Température (°C)</Label>
                   <Input
@@ -444,15 +448,6 @@ export default function Patients() {
                     value={formData.temperature}
                     onChange={(e) => handleChange("temperature", e.target.value)}
                     placeholder="36.5"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="patient-tension">Tension</Label>
-                  <Input
-                    id="patient-tension"
-                    value={formData.tension}
-                    onChange={(e) => handleChange("tension", e.target.value)}
-                    placeholder="120/80"
                   />
                 </div>
                 <div className="space-y-2">
@@ -469,6 +464,13 @@ export default function Patients() {
                   />
                 </div>
               </div>
+
+              <BloodPressureField
+                id="patient-tension"
+                value={formData.tension}
+                onChange={(value) => handleChange("tension", value)}
+                savedValue={isEditing ? selectedPatient?.tension : undefined}
+              />
 
               <div className="space-y-2">
                 <Label>Adresse</Label>
@@ -637,7 +639,7 @@ export default function Patients() {
               {(patient.temperature != null || patient.tension || patient.saturation != null) && (
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
                   {patient.temperature != null && <span>Température {patient.temperature.toLocaleString("fr-FR")} °C</span>}
-                  {patient.tension && <span>Tension {patient.tension}</span>}
+                  {patient.tension && <span>Tension {patient.tension} mmHg</span>}
                   {patient.saturation != null && <span>Saturation {patient.saturation} %</span>}
                 </div>
               )}

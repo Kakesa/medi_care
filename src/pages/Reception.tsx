@@ -11,6 +11,8 @@ import {
   CalendarPlus,
 } from "lucide-react";
 import { PatientSelect } from "@/components/patients/PatientSelect";
+import { BloodPressureField } from "@/components/patients/BloodPressureField";
+import { normalizeBloodPressure, validateBloodPressure } from "@/lib/bloodPressure";
 import { StaffSchedulingFields } from "@/components/forms/StaffSchedulingFields";
 import { WorkspaceShell, type WorkspaceView } from "@/components/workspace/WorkspaceShell";
 import { WorkspaceKanban, WorkspaceTable } from "@/components/workspace/WorkspaceViews";
@@ -303,7 +305,6 @@ export default function ReceptionPage() {
       !formData.gender ||
       !formData.weight.trim() ||
       !formData.temperature.trim() ||
-      !formData.tension.trim() ||
       !formData.saturation.trim() ||
       !formData.phone.trim() ||
       !formData.address.trim() ||
@@ -312,7 +313,7 @@ export default function ReceptionPage() {
       toast({
         variant: "destructive",
         title: "Champs manquants",
-        description: "Veuillez remplir tous les 10 champs obligatoires de la fiche patient : Prénom, Postnom, Nom, Sexe, Poids, Température, T.A, S02, Télé, Adresse.",
+        description: "Veuillez remplir tous les 9 champs obligatoires de la fiche patient : Prénom, Postnom, Nom, Sexe, Poids, Température, S02, Télé, Adresse.",
       });
       return;
     }
@@ -321,7 +322,7 @@ export default function ReceptionPage() {
       const weightNum = Number(formData.weight);
       const tempNum = Number(formData.temperature);
       const satNum = Number(formData.saturation);
-      const tensionStr = formData.tension.replace(/\s/g, "");
+      const tensionStr = normalizeBloodPressure(formData.tension);
 
       if (Number.isNaN(weightNum) || weightNum <= 0) {
         toast({ variant: "destructive", title: "Erreur", description: "Poids invalide" });
@@ -331,8 +332,9 @@ export default function ReceptionPage() {
         toast({ variant: "destructive", title: "Erreur", description: "La température doit être entre 30 et 45 °C" });
         return;
       }
-      if (!/^\d{2,3}\/\d{2,3}$/.test(tensionStr)) {
-        toast({ variant: "destructive", title: "Erreur", description: "Indiquez la tension au format 120/80" });
+      const tensionError = validateBloodPressure(tensionStr);
+      if (tensionError) {
+        toast({ variant: "destructive", title: "Erreur", description: tensionError });
         return;
       }
       if (Number.isNaN(satNum) || satNum < 0 || satNum > 100) {
@@ -351,7 +353,7 @@ export default function ReceptionPage() {
         address: formData.address.trim(),
         weight: weightNum,
         temperature: tempNum,
-        tension: tensionStr,
+        tension: tensionStr || undefined,
         saturation: satNum,
       });
 
@@ -775,7 +777,7 @@ export default function ReceptionPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-2">
                       <Label>Poids (kg) *</Label>
                       <Input type="number" step="0.1" value={formData.weight} onChange={(e) => handleChange("weight", e.target.value)} placeholder="70" />
@@ -785,14 +787,11 @@ export default function ReceptionPage() {
                       <Input type="number" step="0.1" value={formData.temperature} onChange={(e) => handleChange("temperature", e.target.value)} placeholder="37" />
                     </div>
                     <div className="space-y-2">
-                      <Label>T.A *</Label>
-                      <Input value={formData.tension} onChange={(e) => handleChange("tension", e.target.value)} placeholder="120/80" />
-                    </div>
-                    <div className="space-y-2">
                       <Label>S02 (%) *</Label>
                       <Input type="number" value={formData.saturation} onChange={(e) => handleChange("saturation", e.target.value)} placeholder="98" />
                     </div>
                   </div>
+                  <BloodPressureField id="reception-tension" value={formData.tension} onChange={(value) => handleChange("tension", value)} />
               </div>
 
               <div className="space-y-2">

@@ -259,7 +259,7 @@ export default function PatientDossier() {
             <p className="rounded-xl bg-muted/50 px-3 py-2 text-sm"><span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Adresse</span><br />{patient.address || "—"}</p>
             <div className="grid grid-cols-3 gap-1.5">
               <Fact label="Température" value={patient.temperature != null ? `${patient.temperature.toLocaleString("fr-FR")} °C` : undefined} />
-              <Fact label="Tension" value={patient.tension} />
+              <Fact label="Tension" value={patient.tension ? `${patient.tension} mmHg` : undefined} />
               <Fact label="Saturation" value={patient.saturation != null ? `${patient.saturation} %` : undefined} />
             </div>
           </section>

@@ -28,7 +28,7 @@ interface PatientWriteInput {
   bloodType?: string;
   weight?: number;
   temperature?: number;
-  tension?: string;
+  tension?: string | null;
   saturation?: number;
   allergies?: string[];
   status?: 'outpatient' | 'hospitalized' | 'discharged';
@@ -265,7 +265,7 @@ export async function createPatient(
     bloodType: input.bloodType,
     weight: input.weight,
     temperature: input.temperature,
-    tension: input.tension,
+    tension: input.tension || undefined,
     saturation: input.saturation,
     allergies: input.allergies ?? [],
     status,
@@ -359,7 +359,7 @@ export async function updatePatient(
   if (input.bloodType !== undefined) patient.bloodType = input.bloodType;
   if (input.weight !== undefined) patient.weight = input.weight;
   if (input.temperature !== undefined) patient.temperature = input.temperature;
-  if (input.tension !== undefined) patient.tension = input.tension;
+  if (input.tension !== undefined) patient.set('tension', input.tension || undefined);
   if (input.saturation !== undefined) patient.saturation = input.saturation;
   if (input.allergies) patient.allergies = input.allergies;
   if (input.status) {

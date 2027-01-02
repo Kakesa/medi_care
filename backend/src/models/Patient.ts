@@ -17,7 +17,7 @@ const patientSchema = new Schema(
     bloodType: { type: String, trim: true, maxlength: 8 },
     weight: { type: Number, required: true, min: 0.1, max: 500 },
     temperature: { type: Number, required: true, min: 30, max: 45 },
-    tension: { type: String, required: true, trim: true, maxlength: 7 },
+    tension: { type: String, trim: true, maxlength: 7 },
     saturation: { type: Number, required: true, min: 0, max: 100 },
     allergies: [{ type: String, trim: true, maxlength: 80 }],
     status: {

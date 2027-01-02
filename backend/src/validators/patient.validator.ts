@@ -13,10 +13,16 @@ const patientFields = {
   bloodType: z.string().max(8).optional(),
   weight: z.number().min(0.1, 'Le poids est requis').max(500),
   temperature: z.number().min(30, 'La température doit être entre 30 et 45 °C').max(45, 'La température doit être entre 30 et 45 °C'),
-  tension: z.string().trim().regex(/^\d{2,3}\/\d{2,3}$/, 'Indiquez la tension au format 120/80').refine((value) => {
-    const [systolic, diastolic] = value.split('/').map(Number);
-    return systolic >= 50 && systolic <= 260 && diastolic >= 30 && diastolic <= 180 && systolic > diastolic;
-  }, 'Tension hors limites'),
+  tension: z.preprocess(
+    (value) => {
+      if (typeof value !== 'string') return value;
+      return value.replace(/\s/g, '') || null;
+    },
+    z.string().regex(/^\d{2,3}\/\d{2,3}$/, 'Indiquez la tension en mmHg au format systolique/diastolique (ex. 120/80)').refine((value) => {
+      const [systolic, diastolic] = value.split('/').map(Number);
+      return systolic >= 50 && systolic <= 260 && diastolic >= 30 && diastolic <= 180 && systolic > diastolic;
+    }, 'Tension hors limites (systolique 50-260, diastolique 30-180 mmHg, systolique supérieure à la diastolique)').nullable()
+  ).optional(),
   saturation: z.number().int('La saturation est un pourcentage entier').min(0, 'La saturation doit être entre 0 et 100 %').max(100, 'La saturation doit être entre 0 et 100 %'),
   allergies: z.array(z.string().max(80)).max(30).optional(),
   status: z.enum(['outpatient', 'hospitalized', 'discharged']).optional(),
@@ -44,7 +50,7 @@ export const updatePatientSchema = z.object({
     bloodType: patientFields.bloodType,
     weight: patientFields.weight.optional(),
     temperature: patientFields.temperature.optional(),
-    tension: patientFields.tension.optional(),
+    tension: patientFields.tension,
     saturation: patientFields.saturation.optional(),
     allergies: patientFields.allergies,
     status: patientFields.status,
